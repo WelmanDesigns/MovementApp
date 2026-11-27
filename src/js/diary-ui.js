@@ -158,19 +158,63 @@ const DiaryUI = {
   REVIEW_TOP: 8,
   _reviewRange: '90',
 
+  // Rank filters: 'belt:blue' = the whole Blue belt, 'rank:blue-s1' = one rank
+  _rankFilter(range) {
+    const m = /^(belt|rank):(.+)$/.exec(range || '');
+    if (!m || typeof BeltStore === 'undefined') return null;
+    const period = BeltStore.rankPeriod(m[2], m[1] === 'belt');
+    if (!period) return null;
+    const rank = BeltData.getRank(m[2]);
+    return { ...period, belt: rank.belt, whole: m[1] === 'belt' };
+  },
+
+  _rankRows(rf) {
+    const pill = (val, label) => {
+      const on = val === this._reviewRange;
+      return `<button class="dy-range-btn${on ? ' active' : ''}" data-action="dy-review-range"
+        data-range="${val}" aria-pressed="${on}">${label}</button>`;
+    };
+    if (typeof BeltStore === 'undefined' || !BeltStore.hasRankDates()) {
+      return `<button class="dy-rank-link" data-nav="bt-ranks">${Icon.svg('belt', 16)} Add your rank dates to filter by belt</button>`;
+    }
+    const timeline = BeltStore.rankTimeline();
+    const belts = [...new Set(timeline.map(p => p.rank.belt))];
+    const cap = b => b.charAt(0).toUpperCase() + b.slice(1);
+    let html = `<p class="dy-range-label">By rank</p>
+      <div class="dy-range" role="group" aria-label="Belt">${belts.map(b => pill('belt:' + b, cap(b))).join('')}</div>`;
+    if (rf) {
+      const mine = timeline.filter(p => p.rank.belt === rf.belt);
+      if (mine.length > 1) {
+        html += `<div class="dy-range dy-range-sub" role="group" aria-label="Stripe">
+          ${pill('belt:' + rf.belt, 'Whole belt')}
+          ${mine.map(p => pill('rank:' + p.rank.id, p.rank.stripe ? 'Stripe ' + p.rank.stripe : 'No stripe')).join('')}
+        </div>`;
+      }
+    }
+    return html;
+  },
+
   renderReview() {
     const today = DiaryStore.todayKey();
-    const start = DiaryStore.rangeStart(this._reviewRange, today);
-    const s = DiaryStore.stats(start, today);
-    const since = start
-      ? 'Since ' + DiaryStore.parseKey(start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-      : 'Every class you have logged';
+    const fmt = k => DiaryStore.parseKey(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    let rf = this._rankFilter(this._reviewRange);
+    if (!rf && /^(belt|rank):/.test(this._reviewRange)) this._reviewRange = '90'; // date was cleared
+    const start = rf ? rf.start : DiaryStore.rangeStart(this._reviewRange, today);
+    const end = rf && rf.end ? rf.end : today;
+    const s = DiaryStore.stats(start, end);
+    const since = rf
+      ? `${UI.esc(rf.label)} · ${fmt(rf.start)} – ${rf.end ? fmt(rf.end) : 'today'} · ${UI.esc(BeltStore.rankDuration(rf.start, rf.end ? DiaryStore.addDays(rf.end, 1) : null))}`
+      : start ? 'Since ' + fmt(start) : 'Every class you have logged';
 
     const ranges = this.REVIEW_RANGES.map(([val, label]) => {
       const on = val === this._reviewRange;
       return `<button class="dy-range-btn${on ? ' active' : ''}" data-action="dy-review-range"
         data-range="${val}" aria-pressed="${on}">${label}</button>`;
     }).join('');
+    const hours = Math.round(s.classMinutes / 6) / 10;
+    const rankSummary = rf && s.classes
+      ? `<p class="dy-rank-summary"><strong>${s.sessions}</strong> session${s.sessions !== 1 ? 's' : ''} · <strong>${hours}</strong> hour${hours !== 1 ? 's' : ''}</p>`
+      : '';
 
     const tile = (value, label, cls) => `
       <div class="dy-tile"><span class="dy-tile-val${cls ? ' ' + cls : ''}">${value}</span><span class="dy-tile-label">${label}</span></div>`;
@@ -183,8 +227,9 @@ const DiaryUI = {
         ? `<span class="dy-win">${s.subsHit}</span><span class="dy-rec-sep">–</span><span class="dy-loss">${s.subsTapped}</span>`
         : '0';
       body = `
+        ${rankSummary}
         <div class="dy-tiles">
-          ${tile(s.classes, 'Class' + (s.classes !== 1 ? 'es' : ''))}
+          ${tile(s.sessions, 'Class' + (s.sessions !== 1 ? 'es' : ''))}
           ${tile(s.rolls, 'Roll' + (s.rolls !== 1 ? 's' : ''))}
           ${tile(record, 'Subs hit – tapped')}
           ${tile(s.drills, 'Drill' + (s.drills !== 1 ? 's' : ''))}
@@ -231,6 +276,7 @@ const DiaryUI = {
           <p class="dy-home-sub">${since}</p>
         </header>
         <div class="dy-range" role="group" aria-label="Period">${ranges}</div>
+        ${this._rankRows(rf)}
         ${body}
       </div>`;
   },

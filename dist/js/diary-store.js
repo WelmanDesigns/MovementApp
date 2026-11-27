@@ -317,6 +317,17 @@ const DiaryStore = {
     return Object.keys(this._entries).filter(k => k >= startKey && k <= endKey).length;
   },
 
+  // Classes attended with startKey <= date <= endKey (either may be null =
+  // open-ended); a day with two imported gym classes counts as 2
+  sessionsBetween(startKey, endKey) {
+    let n = 0;
+    for (const e of Object.values(this._entries)) {
+      if ((startKey && e.date < startKey) || (endKey && e.date > endKey)) continue;
+      n += (e.gymClasses || []).filter(Boolean).length || 1;
+    }
+    return n;
+  },
+
   // ── Review stats ──────────────────────────────────────────────
 
   // First date key of a review range ('30' | '90' | '365' days, or 'all' → null)
@@ -351,6 +362,16 @@ const DiaryStore = {
       if (!froms.has(key)) froms.set(key, { name, hit: 0, tapped: 0 });
       froms.get(key)[type === 'sub' ? 'hit' : 'tapped']++;
     };
+
+    // Sessions/minutes follow imported gym classes (a double day counts 2);
+    // a day without them counts as one 60-minute class
+    s.sessions = 0;
+    s.classMinutes = 0;
+    for (const e of entries) {
+      const gym = (e.gymClasses || []).filter(Boolean);
+      s.sessions += gym.length || 1;
+      s.classMinutes += gym.length ? gym.reduce((a, c) => a + (Number(c.minutes) || 60), 0) : 60;
+    }
 
     for (const e of entries) {
       for (const d of e.drills || []) {

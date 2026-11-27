@@ -306,6 +306,59 @@ section('Review references');
     unstarted.ready === 0 && unstarted.required === 4 && unstarted.selected === 4, JSON.stringify(unstarted));
 }
 
+// ══ Rank dates ════════════════════════════════════════════════
+section('Rank dates');
+{
+  const backing = {};
+  const ctx = makeContext(backing);
+  check('rank ladder runs White → Black with 4 stripes per coloured belt',
+    run(ctx, `BeltData.RANKS.length`) === 21 && run(ctx, `BeltData.RANKS[0].id`) === 'white' &&
+    run(ctx, `BeltData.RANKS[5].id`) === 'blue' && run(ctx, `BeltData.RANKS[20].id`) === 'black');
+  check('no rank dates to begin with', run(ctx, `BeltStore.hasRankDates()`) === false && run(ctx, `BeltStore.currentRank()`) === null);
+
+  run(ctx, `BeltStore.setRankDate('white', '2024-05-20')`);
+  run(ctx, `BeltStore.setRankDate('white-s2', '2024-11-01')`);
+  run(ctx, `BeltStore.setRankDate('blue', '2025-12-20')`);
+  run(ctx, `BeltStore.setRankDate('blue-s1', '2026-06-03')`);
+  run(ctx, `BeltStore.setRankDate('nonsense', '2026-01-01')`);
+
+  const t = run(ctx, `BeltStore.rankTimeline().map(p => [p.rank.id, p.start, p.end])`);
+  check('timeline skips undated ranks and ends each period the day before the next',
+    JSON.stringify(t) === JSON.stringify([
+      ['white', '2024-05-20', '2024-10-31'], ['white-s2', '2024-11-01', '2025-12-19'],
+      ['blue', '2025-12-20', '2026-06-02'], ['blue-s1', '2026-06-03', null]]), JSON.stringify(t));
+  check('unknown rank ids are ignored', run(ctx, `BeltStore.getRankDate('nonsense')`) === '');
+  check('current rank is the latest dated one', run(ctx, `BeltStore.currentRank().rank.id`) === 'blue-s1');
+
+  const wb = run(ctx, `BeltStore.rankPeriod('white', true)`);
+  check('whole White belt spans its stripes up to the day before Blue',
+    wb.start === '2024-05-20' && wb.end === '2025-12-19' && wb.label === 'White Belt', JSON.stringify(wb));
+  const bb = run(ctx, `BeltStore.rankPeriod('blue', true)`);
+  check('current whole belt is open-ended', bb.start === '2025-12-20' && bb.end === null);
+  const b0 = run(ctx, `BeltStore.rankPeriod('blue')`);
+  check('single rank period (Blue, no stripe)', b0.start === '2025-12-20' && b0.end === '2026-06-02');
+  check('undated rank has no period', run(ctx, `BeltStore.rankPeriod('purple')`) === null);
+
+  check('stripe window counts from the nearest dated lower rank',
+    run(ctx, `BeltStore.stageClassWindow(BeltData.getStageMeta('white-s3')).start`) === '2024-11-01');
+  const ex = run(ctx, `BeltStore.stageClassWindow(BeltData.getStageMeta('blue-exam'))`);
+  check('exam window counts from the start of the previous belt and knows it was reached',
+    ex.start === '2024-05-20' && ex.reached === '2025-12-20', JSON.stringify(ex));
+
+  check('durations read like Gymdesk', run(ctx, `BeltStore.rankDuration('2025-12-20', '2026-12-02')`) === '11 months 12 days' &&
+    run(ctx, `BeltStore.rankDuration('2024-05-20', '2025-12-20')`) === '1 year 7 months');
+
+  run(ctx, `BeltStore.setRankDate('white-s1', '2025-01-01')`);
+  const probs = run(ctx, `BeltStore.rankOrderProblems()`);
+  check('a rank dated before a lower rank is flagged', JSON.stringify(probs) === JSON.stringify(['white-s2']), JSON.stringify(probs));
+  run(ctx, `BeltStore.setRankDate('white-s1', '')`);
+  check('clearing a date removes it', run(ctx, `BeltStore.getRankDate('white-s1')`) === '' && run(ctx, `BeltStore.rankOrderProblems().length`) === 0);
+
+  const ctx2 = makeContext(backing);
+  check('rank dates persist across reloads (and live in the backed-up beltTracker key)',
+    run(ctx2, `BeltStore.getRankDate('blue')`) === '2025-12-20' && JSON.parse(backing.beltTracker).ranks.blue === '2025-12-20');
+}
+
 // ── Result ────────────────────────────────────────────────────
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

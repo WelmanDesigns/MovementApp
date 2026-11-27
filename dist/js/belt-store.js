@@ -29,6 +29,7 @@ const BeltStore = {
       this._state = this._defaultState();
     }
     if (!this._state.stages) this._state.stages = {};
+    if (!this._state.ranks || typeof this._state.ranks !== 'object') this._state.ranks = {};
     // Session-scoped undo for removed custom moves: purge leftovers from
     // previous sessions
     for (const sid in this._state.stages) {
@@ -378,6 +379,120 @@ const BeltStore = {
       hasExact, readyCount, listTotal,
       reviewCount: template.reviewRequirements.length
     };
+  },
+
+  // ── Rank dates ───────────────────────────────────────────────
+  // state.ranks = { [rankId]: 'YYYY-MM-DD' } — when each belt/stripe was
+  // reached. A rank period runs from its date to the day before the next
+  // dated rank (so a class on promotion day counts toward the new rank).
+
+  _shiftDay(key, n) {
+    const [y, m, d] = key.split('-').map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d + n));
+    return t.toISOString().slice(0, 10);
+  },
+
+  // "11 months 7 days" from startKey to endKey inclusive of neither end's
+  // time of day (Gymdesk style); endKey defaults to today
+  rankDuration(startKey, endKey) {
+    const [y1, m1, d1] = startKey.split('-').map(Number);
+    const [y2, m2, d2] = (endKey || this._todayKey()).split('-').map(Number);
+    let months = (y2 - y1) * 12 + (m2 - m1);
+    let days = d2 - d1;
+    if (days < 0) {
+      months--;
+      days += new Date(Date.UTC(y2, m2 - 1, 0)).getUTCDate(); // days in the month before endKey's
+    }
+    if (months < 0) return '';
+    const y = Math.floor(months / 12), m = months % 12;
+    const part = (n, w) => n ? `${n} ${w}${n !== 1 ? 's' : ''}` : '';
+    return [part(y, 'year'), part(m, 'month'), part(days, 'day')].filter(Boolean).join(' ') || '0 days';
+  },
+
+  _todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  },
+
+  getRankDate(rankId) {
+    return (this._state.ranks || {})[rankId] || '';
+  },
+
+  setRankDate(rankId, date) {
+    if (!BeltData.getRank(rankId)) return;
+    if (!this._state.ranks) this._state.ranks = {};
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) this._state.ranks[rankId] = date;
+    else delete this._state.ranks[rankId];
+    this._save();
+  },
+
+  hasRankDates() {
+    return Object.keys(this._state.ranks || {}).length > 0;
+  },
+
+  // Dated ranks in ladder order: [{ rank, start, end }], end null = current
+  rankTimeline() {
+    const dated = BeltData.RANKS.filter(r => this.getRankDate(r.id))
+      .map(r => ({ rank: r, start: this.getRankDate(r.id), end: null }));
+    for (let i = 0; i < dated.length - 1; i++) {
+      dated[i].end = this._shiftDay(dated[i + 1].start, -1);
+    }
+    return dated;
+  },
+
+  currentRank() {
+    const t = this.rankTimeline();
+    return t.length ? t[t.length - 1] : null;
+  },
+
+  // { start, end, label } for one rank, or for a whole belt (all its dated
+  // ranks up to the next belt). null when the rank has no date.
+  rankPeriod(rankId, whole) {
+    const t = this.rankTimeline();
+    if (whole) {
+      const mine = t.filter(p => p.rank.belt === rankId);
+      if (!mine.length) return null;
+      const last = mine[mine.length - 1];
+      return { start: mine[0].start, end: last.end, label: mine[0].rank.label.replace(/ – .*/, '') };
+    }
+    const p = t.find(x => x.rank.id === rankId);
+    return p ? { start: p.start, end: p.end, label: p.rank.label } : null;
+  },
+
+  // Ranks dated earlier than a lower rank — shown as a warning, still saved
+  rankOrderProblems() {
+    const out = [];
+    let maxSoFar = '';
+    for (const r of BeltData.RANKS) {
+      const d = this.getRankDate(r.id);
+      if (!d) continue;
+      if (maxSoFar && d < maxSoFar) out.push(r.id);
+      if (d > maxSoFar) maxSoFar = d;
+    }
+    return out;
+  },
+
+  // Where to count classes from for a Belt Tracker stage: stripes count
+  // from the nearest dated rank before them, exams from the start of the
+  // previous belt. { fromRank, start, reached } or null if nothing is dated.
+  stageClassWindow(stage) {
+    const rankId = BeltData.stageRankId(stage);
+    const idx = BeltData.RANKS.findIndex(r => r.id === rankId);
+    if (idx < 0) return null;
+    const reached = this.getRankDate(rankId) || null;
+    let from = null;
+    if (stage.stageType === 'promotion_exam') {
+      const prevBelt = BeltData.RANK_BELTS[BeltData.RANK_BELTS.indexOf(stage.belt) - 1];
+      const p = prevBelt ? this.rankPeriod(prevBelt, true) : null;
+      if (p) from = { rank: BeltData.getRank(prevBelt), start: p.start };
+    } else {
+      for (let i = idx - 1; i >= 0; i--) {
+        const d = this.getRankDate(BeltData.RANKS[i].id);
+        if (d) { from = { rank: BeltData.RANKS[i], start: d }; break; }
+      }
+    }
+    if (!from) return reached ? { fromRank: null, start: null, reached } : null;
+    return { fromRank: from.rank, start: from.start, reached };
   },
 
   // Progress for a review requirement — reads the REFERENCED stage's data,

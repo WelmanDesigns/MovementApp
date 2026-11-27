@@ -215,6 +215,9 @@ const App = {
       case 'bt-home':
         app.innerHTML = BeltUI.renderHome();
         break;
+      case 'bt-ranks':
+        app.innerHTML = BeltUI.renderRanks();
+        break;
       case 'bt-stage':
         app.innerHTML = BeltUI.renderStage(params.stageId);
         BeltUI._applyFilters(); // saved search/filter state from this session
@@ -307,6 +310,8 @@ const App = {
           this.render('dy-review');
         } else if (nav === 'bt-home') {
           this.render('bt-home');
+        } else if (nav === 'bt-ranks') {
+          this.render('bt-ranks');
         } else if (nav === 'bt-stage') {
           this.render('bt-stage', { stageId: target.dataset.stageId });
         }
@@ -1089,6 +1094,11 @@ const App = {
 
     // Library entry detail: variant-of and from/to position selectors
     document.getElementById('app').addEventListener('change', (e) => {
+      // Rank dates
+      if (e.target.closest('.bt-ranks-screen')) {
+        BeltUI.handleRankChange(e);
+        return;
+      }
       // Belt Tracker selects and checkboxes
       if (e.target.closest('.bt-stage-screen')) {
         BeltUI.handleChange(e);

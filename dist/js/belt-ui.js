@@ -36,6 +36,14 @@ const BeltUI = {
   // ── Landing page ─────────────────────────────────────────────
 
   renderHome() {
+    // Only the stage right after the current rank shows "classes since"
+    const cur = BeltStore.currentRank();
+    const rankIdx = id => BeltData.RANKS.findIndex(r => r.id === id);
+    const curIdx = cur ? rankIdx(cur.rank.id) : -1;
+    const next = cur ? BeltData.STAGES
+      .filter(s => rankIdx(BeltData.stageRankId(s)) > curIdx)
+      .sort((a, b) => rankIdx(BeltData.stageRankId(a)) - rankIdx(BeltData.stageRankId(b)))[0] : null;
+    this._nextStageId = next ? next.id : null;
     const cards = BeltData.STAGES.map(meta => this._stageCard(meta)).join('');
     return `
       <div class="screen bt-home-screen" role="main" aria-label="Belt Tracker">
@@ -43,8 +51,114 @@ const BeltUI = {
           <h1>Belt Tracker</h1>
           <p class="bt-home-sub">Build your curriculum for each stripe and exam</p>
         </header>
+        ${this._rankCard()}
         <div class="bt-stage-list">${cards}</div>
       </div>`;
+  },
+
+  // ── Rank dates ───────────────────────────────────────────────
+
+  _fmtDay(key) {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  },
+
+  _classCount(start, end) {
+    return typeof DiaryStore !== 'undefined' ? DiaryStore.sessionsBetween(start, end) : 0;
+  },
+
+  _plural(n, word) {
+    return `${n} ${word}${n !== 1 ? (word === 'class' ? 'es' : 's') : ''}`;
+  },
+
+  _rankCard() {
+    const cur = BeltStore.currentRank();
+    const body = cur
+      ? `<span class="bt-rank-card-title">${UI.esc(cur.rank.label)}</span>
+         <span class="bt-rank-card-sub">Since ${this._fmtDay(cur.start)} · ${UI.esc(BeltStore.rankDuration(cur.start))} · ${this._plural(this._classCount(cur.start, null), 'class')}</span>`
+      : `<span class="bt-rank-card-title">Add your rank dates</span>
+         <span class="bt-rank-card-sub">Enter when you got each belt and stripe to see classes per rank</span>`;
+    return `
+      <button class="bt-rank-card bt-belt-${cur ? cur.rank.belt : 'white'}" data-nav="bt-ranks" aria-label="Edit rank dates">
+        <span class="bt-rank-card-text">
+          <span class="bt-rank-card-label">My rank</span>
+          ${body}
+        </span>
+        <span class="bt-rank-card-edit">${Icon.svg('calendar', 16)} ${cur ? 'Edit dates' : 'Add'}</span>
+      </button>`;
+  },
+
+  _showAllRanks: false,
+
+  renderRanks() {
+    const today = BeltStore._todayKey();
+    const problems = new Set(BeltStore.rankOrderProblems());
+    const timeline = BeltStore.rankTimeline();
+    const periodOf = id => timeline.find(p => p.rank.id === id);
+    // Show belts up to one past the highest dated belt (min. White + Blue)
+    const datedBelts = timeline.map(p => BeltData.RANK_BELTS.indexOf(p.rank.belt));
+    const lastBelt = Math.max(1, (datedBelts.length ? Math.max(...datedBelts) : 0) + 1);
+    const visible = this._showAllRanks ? BeltData.RANK_BELTS : BeltData.RANK_BELTS.slice(0, lastBelt + 1);
+
+    const groups = visible.map(belt => {
+      const rows = BeltData.RANKS.filter(r => r.belt === belt).map(r => {
+        const date = BeltStore.getRankDate(r.id);
+        const p = periodOf(r.id);
+        const n = p ? this._classCount(p.start, p.end) : 0;
+        const dur = p ? BeltStore.rankDuration(p.start, p.end ? BeltStore._shiftDay(p.end, 1) : null) : '';
+        const meta = p
+          ? [this._plural(n, 'class'), dur ? UI.esc(dur) + (p.end ? '' : ' so far') : ''].filter(Boolean).join(' · ')
+          : '';
+        const name = r.stripe ? `Stripe ${r.stripe}` : 'Belt';
+        return `
+          <li class="bt-rank-row${problems.has(r.id) ? ' bt-rank-bad' : ''}">
+            <span class="bt-rank-name">
+              <span class="bt-rank-pips" aria-hidden="true">${r.stripe
+                ? Array.from({ length: 4 }, (_, i) => `<span class="bt-rank-pip${i < r.stripe ? ' on' : ''}"></span>`).join('')
+                : '<span class="bt-rank-pip-belt"></span>'}</span>
+              <span>
+                <span class="bt-rank-title">${name}</span>
+                ${meta ? `<span class="bt-rank-meta">${meta}</span>` : ''}
+                ${problems.has(r.id) ? '<span class="bt-rank-warn">Earlier than a lower rank — check this date</span>' : ''}
+              </span>
+            </span>
+            <span class="bt-rank-inputs">
+              <input type="date" class="dy-input bt-rank-date" data-rank="${r.id}" value="${date}" max="${today}"
+                aria-label="${UI.esc(r.label)} date">
+              ${date ? `<button class="bt-rank-clear" data-action="bt-rank-clear" data-rank="${r.id}" aria-label="Clear ${UI.esc(r.label)} date">${Icon.svg('x', 16)}</button>` : '<span class="bt-rank-clear-gap"></span>'}
+            </span>
+          </li>`;
+      }).join('');
+      const label = belt.charAt(0).toUpperCase() + belt.slice(1) + ' Belt';
+      return `
+        <section class="bt-rank-group bt-belt-${belt}">
+          <h2 class="bt-rank-group-title"><span class="bt-rank-swatch" aria-hidden="true"></span>${label}</h2>
+          <ol class="bt-rank-list">${rows}</ol>
+        </section>`;
+    }).join('');
+
+    const more = visible.length < BeltData.RANK_BELTS.length
+      ? `<button class="btn btn-ghost btn-block bt-rank-more" data-action="bt-rank-show-all">Show higher belts</button>` : '';
+
+    return `
+      <div class="screen bt-ranks-screen" role="main" aria-label="Rank dates">
+        <header class="day-header">
+          <button class="btn-back" data-nav="bt-home" aria-label="Back to Belt Tracker">&#x2190;</button>
+        </header>
+        <header class="app-header">
+          <h1>Rank dates</h1>
+          <p class="bt-home-sub">When you were given each belt and stripe. Leave any you don't know blank. Class counts come from your Diary.</p>
+        </header>
+        ${groups}
+        ${more}
+      </div>`;
+  },
+
+  handleRankChange(e) {
+    const input = e.target.closest('.bt-rank-date');
+    if (!input) return;
+    BeltStore.setRankDate(input.dataset.rank, input.value);
+    App.render('bt-ranks');
   },
 
   _stageCard(meta) {
@@ -72,6 +186,21 @@ const BeltUI = {
       : summary.hasTargets && summary.requiredTotal ? summary.selectedCapped / summary.requiredTotal
       : summary.groupsWithReq ? summary.groupsComplete / summary.groupsWithReq : 0;
     const pct = Math.round(frac * 100);
+
+    // Classes toward this stage, from the rank dates + Diary
+    let classLine = '';
+    const win = BeltStore.stageClassWindow(meta);
+    if (win && win.reached) {
+      const n = win.start ? this._classCount(win.start, BeltStore._shiftDay(win.reached, -1)) : null;
+      classLine = `Reached ${this._fmtDay(win.reached)}` + (n != null ? ` · ${this._plural(n, 'class')} to get there` : '');
+    } else if (win && win.start && meta.id === this._nextStageId) {
+      const n = this._classCount(win.start, null);
+      const since = meta.stageType === 'promotion_exam'
+        ? win.fromRank.label.replace(/ – .*/, '') : win.fromRank.label.replace(/^.* – /, '');
+      classLine = `You: ${this._plural(n, 'class')} since ${since}` +
+        (meta.minimumClasses ? (n >= meta.minimumClasses ? ' · minimum met' : ` · ${meta.minimumClasses - n} to go`) : '');
+    }
+
     const status = summary.started
       ? `<span class="bt-stage-card-pct">${pct}%</span> ${UI.esc(progressBits.join(' · '))}`
       : '<span class="bt-not-started">Not started</span>';
@@ -88,6 +217,7 @@ const BeltUI = {
         <span class="bt-stage-card-info">
           <span class="bt-stage-card-title">${UI.esc(meta.title)}</span>
           ${metaBits.length ? `<span class="bt-stage-card-meta">${UI.esc(metaBits.join(' · '))}</span>` : ''}
+          ${classLine ? `<span class="bt-stage-card-classes">${UI.esc(classLine)}</span>` : ''}
           <span class="meter bt-stage-card-meter" style="--tone: var(--belt-${meta.belt})"><span style="width:${pct}%"></span></span>
           <span class="bt-stage-card-progress">${status}</span>
         </span>
@@ -332,6 +462,17 @@ const BeltUI = {
 
   handleAction(action, el) {
     const stageId = this._view ? this._view.stageId : null;
+
+    if (action === 'bt-rank-clear') {
+      BeltStore.setRankDate(el.dataset.rank, '');
+      App.render('bt-ranks');
+      return;
+    }
+    if (action === 'bt-rank-show-all') {
+      this._showAllRanks = true;
+      App.render('bt-ranks');
+      return;
+    }
 
     switch (action) {
       case 'bt-toggle-section': {

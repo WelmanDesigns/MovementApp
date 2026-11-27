@@ -55,6 +55,33 @@ const BeltData = {
       title: 'Purple Belt Exam' }
   ],
 
+  // ── Rank ladder (for rank dates; the user enters when each was reached) ──
+  // White → White S1–S4 → Blue → … → Brown S4 → Black, in promotion order.
+  RANK_BELTS: ['white', 'blue', 'purple', 'brown', 'black'],
+  get RANKS() {
+    if (!this._ranks) {
+      this._ranks = [];
+      for (const belt of this.RANK_BELTS) {
+        const name = belt.charAt(0).toUpperCase() + belt.slice(1) + ' Belt';
+        this._ranks.push({ id: belt, belt, stripe: 0, label: name });
+        if (belt === 'black') continue;
+        for (let s = 1; s <= 4; s++) {
+          this._ranks.push({ id: `${belt}-s${s}`, belt, stripe: s, label: `${name} – Stripe ${s}` });
+        }
+      }
+    }
+    return this._ranks;
+  },
+
+  getRank(rankId) {
+    return this.RANKS.find(r => r.id === rankId) || null;
+  },
+
+  // The rank a Belt Tracker stage leads to (a stripe, or the belt for an exam)
+  stageRankId(stage) {
+    return stage.stageType === 'promotion_exam' ? stage.belt : `${stage.belt}-s${stage.stripeNumber}`;
+  },
+
   // Friendlier display names for a few generated groups
   GROUP_NAME_OVERRIDES: {
     'takedowns--judo': 'Judo Takedowns'

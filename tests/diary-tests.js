@@ -295,6 +295,15 @@ const run = (ctx, code) => vm.runInContext(code, ctx);
     const ctx2 = makeContext(backing);
     await run(ctx2, `DiaryStore.init()`);
     check('imported days persist across reloads', run(ctx2, `DiaryStore.count()`) === 3 && run(ctx2, `DiaryStore.get('2026-11-22').gymClasses[0].name`) === 'BJJ All Levels');
+
+    // 20th: manual day; 21st: two imported classes (60 + 90); 22nd: one imported class
+    const st = run(ctx2, `DiaryStore.stats('2026-11-20', '2026-11-22')`);
+    check('stats count a double class day as 2 sessions', st.classes === 3 && st.sessions === 4, JSON.stringify([st.classes, st.sessions]));
+    check('stats sum imported class minutes, 60 for a manual day', st.classMinutes === 60 + 150 + 60, String(st.classMinutes));
+    check('sessionsBetween honours the range and open ends',
+      run(ctx2, `DiaryStore.sessionsBetween('2026-11-21', '2026-11-21')`) === 2 &&
+      run(ctx2, `DiaryStore.sessionsBetween(null, null)`) === 4 &&
+      run(ctx2, `DiaryStore.sessionsBetween('2026-11-22', null)`) === 1);
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);
