@@ -1,4 +1,4 @@
-const CACHE_NAME = 'movement-app-v3780c1c9a2a8';
+const CACHE_NAME = 'movement-app-vaa63cda656b0';
 const ASSETS = [
   './',
   './index.html',
@@ -32,9 +32,11 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
+  // cache: 'reload' skips the browser's HTTP cache (GitHub Pages sends
+  // max-age=600), so a new version never gets stored with old files
   e.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(ASSETS))
+      .then(cache => cache.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });

@@ -43,7 +43,23 @@
   <script src="js/app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js');
+      // When an update takes over, reload once so the new version shows
+      // straight away (not on first install, and never mid diary entry —
+      // then it waits until the app is put away)
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      const reload = () => { if (!reloaded) { reloaded = true; location.reload(); } };
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController) return;
+        if (typeof App !== 'undefined' && App._screen === 'dy-entry') {
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') reload();
+          });
+        } else {
+          reload();
+        }
+      });
+      navigator.serviceWorker.register('./sw.js').then(reg => reg.update()).catch(() => {});
     }
   </script>
 </body>
