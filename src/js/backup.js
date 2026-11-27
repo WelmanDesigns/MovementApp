@@ -143,15 +143,18 @@ const Backup = {
           <button class="btn btn-ghost btn-block" data-action="backup-import">
             ${Icon.svg('upload', 20)} Restore from file
           </button>
+          <button class="btn btn-ghost btn-block" data-action="backup-import-attendance">
+            ${Icon.svg('calendar', 20)} Import class attendance
+          </button>
         </div>
         ${status}
-        <p class="backup-note">Restoring replaces everything in this app with the contents of the backup file.</p>
+        <p class="backup-note">Restoring replaces everything in this app with the contents of the backup file. Importing class attendance only adds days to your diary.</p>
       </div>`;
   },
 
   handleAction(action) {
     if (action === 'backup-export') this.exportFile();
-    if (action === 'backup-import') this.pickFile();
+    if (action === 'backup-import' || action === 'backup-import-attendance') this.pickFile();
   },
 
   _setStatus(tone, text) {
@@ -229,7 +232,23 @@ const Backup = {
     reader.readAsText(file);
   },
 
+  isAttendanceImport(data) {
+    return !!data && data.app === 'MovementApp' && data.kind === 'attendance-import' && Array.isArray(data.classes);
+  },
+
   importData(data, skipConfirm) {
+    // Gym attendance (e.g. Gymdesk): merge into the diary, never replace
+    if (this.isAttendanceImport(data)) {
+      const days = new Set(data.classes.map(c => c && c.date).filter(Boolean)).size;
+      const source = data.source ? ` from ${data.source}` : '';
+      if (!skipConfirm && !confirm(`Import ${data.classes.length} class(es) on ${days} day(s)${source} into your diary?\n\nDays you have already logged are kept as they are.`)) return Promise.resolve();
+      return DiaryStore.importAttendance(data.classes)
+        .then(r => this._setStatus('ok', `Attendance imported: ${r.added} day(s) added` + (r.kept ? `, ${r.kept} already in your diary were kept.` : '.')))
+        .catch(err => {
+          console.error('Attendance import failed', err);
+          this._setStatus('error', 'Attendance import failed: ' + err.message);
+        });
+    }
     // Older gameplan-only export: merge, don't replace
     if (data && !this.isFullBackup(data) && Array.isArray(data.library) && Array.isArray(data.gameplans)) {
       if (!skipConfirm && !confirm(`This is a gameplan export: import ${data.gameplans.length} gameplan(s) and ${data.library.length} library move(s)? Existing items are kept.`)) return Promise.resolve();

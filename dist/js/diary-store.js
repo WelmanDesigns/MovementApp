@@ -178,6 +178,29 @@ const DiaryStore = {
     return this._req('entries', 'readwrite', s => s.put(entry)).then(() => entry);
   },
 
+  // Merge class attendance from a gym system (e.g. Gymdesk) into the diary.
+  // `classes` is [{ date: 'YYYY-MM-DD', time?, name?, minutes? }]. Each date
+  // without an entry becomes an "attended" entry carrying the gym's class
+  // details in `gymClasses`; dates already in the diary are left untouched.
+  // Resolves to { added, kept } counted in days.
+  importAttendance(classes) {
+    const byDate = {};
+    for (const c of classes || []) {
+      if (!c || !/^\d{4}-\d{2}-\d{2}$/.test(c.date)) continue;
+      (byDate[c.date] = byDate[c.date] || []).push({
+        name: String(c.name || ''), time: String(c.time || ''), minutes: Number(c.minutes) || 0
+      });
+    }
+    const dates = Object.keys(byDate).sort();
+    const fresh = dates.filter(d => !this._entries[d]);
+    const now = new Date().toISOString();
+    return Promise.all(fresh.map(date => this.save({
+      date, drills: [], rolls: [],
+      gymClasses: byDate[date].sort((a, b) => a.time.localeCompare(b.time)),
+      createdAt: now, updatedAt: now
+    }))).then(() => ({ added: fresh.length, kept: dates.length - fresh.length }));
+  },
+
   delete(date) {
     const entry = this._entries[date];
     delete this._entries[date];

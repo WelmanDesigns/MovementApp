@@ -269,6 +269,34 @@ const run = (ctx, code) => vm.runInContext(code, ctx);
       sg.positions.includes('Back control') && sg.positions.includes('Side control') && !sg.subs.includes('Back control'));
   }
 
+  // ══ Attendance import (merge) ═══════════════════════════════
+  section('Attendance import');
+  {
+    const backing = {};
+    const ctx = makeContext(backing);
+    await run(ctx, `DiaryStore.init()`);
+    await run(ctx, `DiaryStore.save({ date: '2026-11-20', drills: [{ id: 'd1', name: 'Closed guard', desc: 'kept', techniques: [] }], rolls: [] })`);
+    const res = await run(ctx, `DiaryStore.importAttendance([
+      { date: '2026-11-20', time: '05:54', name: 'BJJ All Levels (Gi)', minutes: 60 },
+      { date: '2026-11-21', time: '18:43', name: 'BJJ Advanced', minutes: 90 },
+      { date: '2026-11-21', time: '17:08', name: 'BJJ Beginners (Gi)', minutes: 60 },
+      { date: '2026-11-22', time: '08:48', name: 'BJJ All Levels', minutes: 60 },
+      { date: 'not-a-date', time: '09:00', name: 'Junk' }
+    ])`);
+    check('adds only days missing from the diary', res.added === 2 && res.kept === 1, JSON.stringify(res));
+    check('an existing day is left exactly as logged',
+      run(ctx, `DiaryStore.get('2026-11-20').drills[0].desc`) === 'kept' && !run(ctx, `DiaryStore.get('2026-11-20').gymClasses`));
+    const two = run(ctx, `DiaryStore.get('2026-11-21')`);
+    check('a two-class day becomes one entry with both classes, earliest first',
+      two.drills.length === 0 && two.rolls.length === 0 && two.gymClasses.length === 2 && two.gymClasses[0].time === '17:08', JSON.stringify(two.gymClasses));
+    check('invalid dates are ignored', !run(ctx, `DiaryStore.get('not-a-date')`) && run(ctx, `DiaryStore.count()`) === 3);
+    const again = await run(ctx, `DiaryStore.importAttendance([{ date: '2026-11-22', name: 'BJJ All Levels' }])`);
+    check('importing the same file twice adds nothing', again.added === 0 && again.kept === 1);
+    const ctx2 = makeContext(backing);
+    await run(ctx2, `DiaryStore.init()`);
+    check('imported days persist across reloads', run(ctx2, `DiaryStore.count()`) === 3 && run(ctx2, `DiaryStore.get('2026-11-22').gymClasses[0].name`) === 'BJJ All Levels');
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

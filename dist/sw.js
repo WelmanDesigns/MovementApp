@@ -1,4 +1,4 @@
-const CACHE_NAME = 'movement-app-vd1be4b8f3e4c';
+const CACHE_NAME = 'movement-app-vf9b888c128f5';
 const ASSETS = [
   './',
   './index.html',
