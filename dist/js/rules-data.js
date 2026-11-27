@@ -667,7 +667,7 @@ function rulesAllIllegal() {
 const RULES_LEGALITY = {
   ageGroups: [
     { id: 'adult', label: 'Adult' },
-    { id: 'master', label: 'Masters' }
+    { id: 'master', label: 'Masters (30+)' }
   ],
   giModes: [
     { id: 'gi', label: 'Gi' },
@@ -680,6 +680,9 @@ const RULES_LEGALITY = {
     { id: 'brown', label: 'Brown' },
     { id: 'black', label: 'Black' }
   ],
+  // Applying a hold the table prohibits for your division is a severe foul
+  // (rule 6.2.3 M) = disqualification, so every illegal ruling is a DQ unless a
+  // technique sets `penalty: 'none'` (the rulebook's single-leg exception).
   techniques: [
     { id: 'armbar', name: 'Armbar',
       base: { gi: rulesLegalFrom('white'), nogi: rulesLegalFrom('white') } },
@@ -691,6 +694,18 @@ const RULES_LEGALITY = {
       base: { gi: rulesLegalFrom('white'), nogi: rulesLegalFrom('white') } },
     { id: 'omoplata', name: 'Omoplata',
       base: { gi: rulesLegalFrom('white'), nogi: rulesLegalFrom('white') } },
+    { id: 'ezekiel', name: 'Ezekiel Choke',
+      base: { gi: rulesLegalFrom('white'), nogi: rulesLegalFrom('white') },
+      note: 'Legal at every adult belt. Only banned for kids up to 15.' },
+    { id: 'arm-triangle', name: 'Arm Triangle',
+      base: { gi: rulesLegalFrom('white'), nogi: rulesLegalFrom('white') },
+      note: 'Legal at every adult belt. Only banned for kids up to 15.' },
+    { id: 'guard-squeeze', name: 'Closed-Guard Body Squeeze',
+      base: { gi: rulesLegalFrom('blue'), nogi: rulesLegalFrom('blue') },
+      note: 'Crossing your legs in closed guard to compress the kidneys or ribs is banned for white belts.' },
+    { id: 'single-leg-head-out', name: 'Single Leg, Head Outside', penalty: 'none',
+      base: { gi: rulesLegalFrom('blue'), nogi: rulesLegalFrom('blue') },
+      note: 'Prohibited for white belts, but the rulebook says the athlete is not penalised. Defending it by throwing the attacker on their head by the belt is a DQ at every belt.' },
     { id: 'straight-ankle', name: 'Straight Ankle Lock',
       base: { gi: rulesLegalFrom('blue'), nogi: rulesLegalFrom('blue') },
       note: 'Illegal for white belts from 2027 (DQ). Blue/purple may now turn toward the unattacked foot. No reaping the knee.' },
@@ -708,15 +723,29 @@ const RULES_LEGALITY = {
       note: 'Unlocks at brown/black.' },
     { id: 'toe-hold', name: 'Toe Hold',
       base: { gi: rulesLegalFrom('brown'), nogi: rulesLegalFrom('brown') },
-      note: 'Unlocks at brown/black.' },
+      note: 'Unlocks at brown/black. Twisting the foot outward is a separate move — see "Toe Hold, Outward Twist".' },
+    { id: 'toe-hold-outward', name: 'Toe Hold, Outward Twist',
+      base: { gi: rulesAllIllegal(), nogi: rulesLegalFrom('brown') },
+      exceptions: [
+        { match: { age: 'master' }, result: 'illegal',
+          note: 'The adult brown/black no-gi exception does not apply to Masters divisions.' }
+      ],
+      note: 'Applying outward pressure on the foot in a toe hold is legal only for Adult Brown & Black belts in No-Gi.' },
     { id: 'heel-hook', name: 'Heel Hook',
       base: { gi: rulesAllIllegal(), nogi: rulesLegalFrom('brown') },
       exceptions: [
         { match: { age: 'master' }, result: 'illegal',
           note: 'The adult brown/black no-gi exception does not apply to Masters divisions.' }
       ],
-      note: 'Legal only for Adult Brown & Black belts in No-Gi.',
+      note: 'Legal only for Adult Brown & Black belts in No-Gi — never in the gi, at any belt or age.',
       image: 'rules_illegal_heel_hook' },
+    { id: 'knee-twist', name: 'Knee-Twisting Lock',
+      base: { gi: rulesAllIllegal(), nogi: rulesLegalFrom('brown') },
+      exceptions: [
+        { match: { age: 'master' }, result: 'illegal',
+          note: 'The adult brown/black no-gi exception does not apply to Masters divisions.' }
+      ],
+      note: 'Locks that twist the knee follow the heel hook rule: Adult Brown & Black No-Gi only.' },
     { id: 'knee-reap', name: 'Knee Reap',
       base: { gi: rulesAllIllegal(), nogi: rulesLegalFrom('brown') },
       exceptions: [
@@ -725,21 +754,24 @@ const RULES_LEGALITY = {
       ],
       note: 'Legal only for Adult Brown & Black belts in No-Gi.',
       image: 'rules_illegal_knee_reap' },
-    { id: 'jump-guard', name: 'Jumping Closed Guard', dq: true,
+    { id: 'jump-guard', name: 'Jumping Closed Guard',
       base: { gi: rulesLegalFrom('blue'), nogi: rulesLegalFrom('blue') },
       note: 'From 2027, a severe foul (DQ) for white belts and kids up to 15, including flying triangles and armbars.' },
-    { id: 'slam', name: 'Slam', dq: true,
+    { id: 'slam', name: 'Slam',
       base: { gi: rulesAllIllegal(), nogi: rulesAllIllegal() },
       note: 'Dangerous universal foul — disqualification at every belt.',
       image: 'rules_illegal_slam' },
-    { id: 'scissor-takedown', name: 'Scissor Takedown', dq: true,
+    { id: 'scissor-takedown', name: 'Scissor Takedown',
       base: { gi: rulesAllIllegal(), nogi: rulesAllIllegal() },
       note: 'Dangerous universal foul (kani basami) — disqualification at every belt.',
       image: 'rules_illegal_scissor' },
-    { id: 'spinal-lock', name: 'Spinal Lock (no choke)', dq: true,
+    { id: 'spinal-lock', name: 'Spinal Lock (no choke)',
       base: { gi: rulesAllIllegal(), nogi: rulesAllIllegal() },
       note: 'Twisting the spine without a choke is a dangerous universal foul — disqualification.',
-      image: 'rules_illegal_spinal' }
+      image: 'rules_illegal_spinal' },
+    { id: 'finger-bend', name: 'Bending Fingers Back',
+      base: { gi: rulesAllIllegal(), nogi: rulesAllIllegal() },
+      note: 'Prohibited at every belt — disqualification. Break grips at the wrist instead.' }
   ]
 };
 
@@ -755,6 +787,12 @@ function rulesCheckLegality(age, gi, belt, techId) {
     }
   }
   return { status: t.base[gi][belt], note: t.note || '', technique: t };
+}
+
+// What an illegal ruling costs: 'dq' (severe foul, rule 6.2.3 M) unless the
+// technique opts out with penalty: 'none'
+function rulesIllegalPenalty(t) {
+  return t && t.penalty === 'none' ? 'none' : 'dq';
 }
 
 // ── Friendly feedback copy ─────────────────────────────────────

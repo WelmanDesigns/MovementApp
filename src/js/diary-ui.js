@@ -219,6 +219,8 @@ const DiaryUI = {
     const tile = (value, label, cls) => `
       <div class="dy-tile"><span class="dy-tile-val${cls ? ' ' + cls : ''}">${value}</span><span class="dy-tile-label">${label}</span></div>`;
 
+    const t = s.classes ? DiaryStore.training(start, end, today) : null;
+
     let body;
     if (!s.classes) {
       body = `<p class="dy-review-empty">No classes logged in this period.</p>`;
@@ -234,6 +236,17 @@ const DiaryUI = {
           ${tile(record, 'Subs hit – tapped')}
           ${tile(s.drills, 'Drill' + (s.drills !== 1 ? 's' : ''))}
         </div>
+        ${this._funTiles(t, tile)}
+        ${this._milestoneCard(t)}
+
+        ${this._reviewSection('Training rhythm', this._rhythmSub(t),
+          this._rhythmChart(t), '')}
+
+        ${this._reviewSection('Favourite training days', 'Classes by weekday',
+          this._weekdayChart(t), '')}
+
+        ${this._timesSection(t)}
+        ${this._classTypesSection(t)}
 
         ${this._reviewSection('Top positions practiced', 'Times drilled',
           this._countBars(s.positions, 'pos', 'drill'),
@@ -279,6 +292,171 @@ const DiaryUI = {
         ${this._rankRows(rf)}
         ${body}
       </div>`;
+  },
+
+  // ── Review charts (attendance patterns) ──────────────────────
+
+  _funTiles(t, tile) {
+    if (!t) return '';
+    const hours = Math.round(t.minutes / 6) / 10;
+    const perWeek = Math.round(t.perWeek * 10) / 10;
+    const wk = n => n + ' wk' + (n !== 1 ? 's' : '');
+    const third = t.streak.current === null
+      ? tile(t.longestBreak + ' d', 'Longest break')
+      : tile(wk(t.streak.current), 'Current streak', t.streak.current >= 4 ? 'dy-hot' : '');
+    return `
+        <div class="dy-tiles">
+          ${tile(hours, 'Hours on the mat')}
+          ${tile(perWeek, 'Classes / week')}
+          ${third}
+          ${tile(wk(t.streak.best), 'Best streak')}
+        </div>`;
+  },
+
+  _milestoneCard(t) {
+    if (!t) return '';
+    const m = t.milestone;
+    const prev = m.reached ? m.reached.count : 0;
+    const pct = ((m.total - prev) / (m.next - prev)) * 100;
+    const fmt = k => DiaryStore.parseKey(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    return `
+      <section class="dy-review-card">
+        <div class="dy-review-head">
+          <h2 class="dy-review-title">Next milestone: ${m.next} classes</h2>
+          <span class="dy-review-sub">All time</span>
+        </div>
+        <div class="dy-ms-track" role="progressbar" aria-valuemin="${prev}" aria-valuemax="${m.next}"
+          aria-valuenow="${m.total}" aria-label="${m.total} of ${m.next} classes">
+          <div class="dy-ms-fill" style="width:${Math.max(2, pct).toFixed(1)}%"></div>
+        </div>
+        <p class="dy-ms-text"><strong>${m.total}</strong> classes · <strong>${m.next - m.total}</strong> to go${m.reached
+          ? ` · hit ${m.reached.count} on ${fmt(m.reached.date)}` : ''}</p>
+      </section>`;
+  },
+
+  _bucketLabel(t, b, long) {
+    const d = DiaryStore.parseKey(b.start);
+    if (t.unit === 'week') return (long ? 'Week of ' : '') +
+      d.toLocaleDateString('en-GB', long ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
+    if (t.unit === 'quarter') {
+      const q = 'Q' + (Math.floor(d.getMonth() / 3) + 1);
+      return long ? q + ' ' + d.getFullYear() : q + " '" + String(d.getFullYear()).slice(2);
+    }
+    if (long) return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    // Short month labels; January carries the year so long ranges stay readable
+    return d.getMonth() === 0
+      ? "Jan '" + String(d.getFullYear()).slice(2)
+      : d.toLocaleDateString('en-GB', { month: 'short' });
+  },
+
+  // Share as a whole percent; a small non-zero share reads "<1%", not "0%"
+  _pct(n, total) {
+    const p = total ? (n / total) * 100 : 0;
+    return n > 0 && p < 0.5 ? '&lt;1%' : Math.round(p) + '%';
+  },
+
+  _rhythmSub(t) {
+    return t ? `Avg ${Math.round(t.perUnit * 10) / 10} a ${t.unit}` : '';
+  },
+
+  // Belt held on a date (from Belt Tracker rank dates), or null
+  _beltOn(key, timeline) {
+    let belt = null;
+    for (const p of timeline) if (p.start <= key) belt = p.rank.belt;
+    return belt;
+  },
+
+  // Column chart. cols: [{ value, label (axis), tip, tone, faded }]. The peak
+  // is labelled; tapping any column shows its tip in the readout line, since
+  // phones have no hover.
+  _columns(cols, opts) {
+    const max = Math.max(1, ...cols.map(c => c.value));
+    const peak = cols.reduce((bi, c, i) => (c.value > cols[bi].value ? i : bi), 0);
+    const avgLine = opts.avg > 0 ? `
+        <div class="dy-cols-avg" style="bottom:${Math.min(100, (opts.avg / max) * 100).toFixed(1)}%" aria-hidden="true">
+          <span>avg ${Math.round(opts.avg * 10) / 10}</span>
+        </div>` : '';
+    const every = Math.ceil(cols.length / (opts.maxLabels || 7));
+    const bars = cols.map((c, i) => `
+        <button class="dy-col${c.faded ? ' dy-col-partial' : ''}" data-action="dy-col" data-tip="${UI.esc(c.tip)}"
+          title="${UI.esc(c.tip)}" aria-label="${UI.esc(c.tip)}">
+          <span class="dy-col-fill dy-tone-${c.tone}" style="height:${c.value ? Math.max(3, (c.value / max) * 100).toFixed(1) : 0}%">${
+            i === peak && c.value > 0 ? `<span class="dy-col-val">${c.value}</span>` : ''}</span>
+        </button>`).join('');
+    const labels = cols.map((c, i) => `<span>${i % every === 0 ? UI.esc(c.label) : ''}</span>`).join('');
+    return `
+      <p class="dy-cols-readout" aria-live="polite">${UI.esc(opts.hint || 'Tap a bar for details')}</p>
+      <div class="dy-cols" style="--n:${cols.length}">
+        <div class="dy-cols-plot">${avgLine}${bars}</div>
+        <div class="dy-cols-x" aria-hidden="true">${labels}</div>
+      </div>
+      ${opts.legend || ''}`;
+  },
+
+  _rhythmChart(t) {
+    if (!t || !t.buckets.length) return '';
+    const today = DiaryStore.todayKey();
+    const timeline = (typeof BeltStore !== 'undefined' && BeltStore.hasRankDates()) ? BeltStore.rankTimeline() : [];
+    const seen = [];
+    const cols = t.buckets.map(b => {
+      const belt = timeline.length ? this._beltOn(b.end < today ? b.end : today, timeline) : null;
+      if (belt && !seen.includes(belt)) seen.push(belt);
+      const n = b.sessions;
+      const tip = `${this._bucketLabel(t, b, true)}: ${n} class${n !== 1 ? 'es' : ''}` +
+        (b.end >= today ? ' so far' : '') +
+        (belt ? ` · ${this._typeLabel(DiaryStore.BELTS, belt)} belt` : '');
+      return { value: n, label: this._bucketLabel(t, b), tip, tone: belt ? 'belt-' + belt : 'pos', faded: b.partial };
+    });
+    const legend = seen.length > 1
+      ? `<div class="dy-legend">${seen.map(b => `<span class="dy-legend-item"><span class="dy-legend-dot dy-tone-belt-${b}"></span>${this._typeLabel(DiaryStore.BELTS, b)} belt</span>`).join('')}</div>`
+      : seen.length === 1 ? `<p class="dy-review-note">Coloured by your belt at the time.</p>` : '';
+    return this._columns(cols, { avg: t.perUnit, legend, maxLabels: 6 });
+  },
+
+  _weekdayChart(t) {
+    if (!t) return '';
+    const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const top = t.weekdays.indexOf(Math.max(...t.weekdays));
+    const total = t.weekdays.reduce((a, b) => a + b, 0) || 1;
+    const cols = t.weekdays.map((n, i) => ({
+      value: n, label: names[i].slice(0, 3), tone: 'pos',
+      tip: `${names[i]}: ${n} class${n !== 1 ? 'es' : ''} (${this._pct(n, total)})`
+    }));
+    return this._columns(cols, { hint: `Your go-to day: ${names[top]}` });
+  },
+
+  _timesSection(t) {
+    if (!t) return '';
+    const rows = [['early', 'Early bird', 'before 7am'], ['morning', 'Morning', '7am–noon'],
+      ['afternoon', 'Afternoon', 'noon–5pm'], ['evening', 'Evening', 'after 5pm']];
+    const total = rows.reduce((a, [k]) => a + t.times[k], 0);
+    if (!total) return '';
+    const max = Math.max(...rows.map(([k]) => t.times[k]));
+    const persona = {
+      early: 'You’re an early bird.', morning: 'You’re a morning roller.',
+      afternoon: 'You’re an afternoon grappler.', evening: 'You’re an after-work grappler.'
+    }[rows.find(([k]) => t.times[k] === max)[0]];
+    const bars = `<ol class="dy-bars">${rows.filter(([k]) => t.times[k]).map(([k, label, range]) => {
+      const n = t.times[k];
+      return this._barRow(`${label} · ${range}`, `${n} <span class="dy-bar-detail">· ${this._pct(n, total)}</span>`,
+        (n / max) * 100, 'pos', `${label} (${range}): ${n} class${n !== 1 ? 'es' : ''}`);
+    }).join('')}</ol>`;
+    return this._reviewSection('Time of day', 'Gym check-ins', bars, '', persona);
+  },
+
+  _classTypesSection(t) {
+    if (!t || !t.classTypes.length) return '';
+    const k = t.kit, total = k.gi + k.nogi + k.other;
+    const pct = n => this._pct(n, total).replace("%", "");
+    const segs = [['gi', 'Gi', k.gi], ['nogi', 'No-Gi', k.nogi], ['other', 'Not specified', k.other]].filter(x => x[2]);
+    const split = (k.gi || k.nogi) ? `
+      <div class="dy-split" role="img" aria-label="${segs.map(([, l, n]) => `${l} ${pct(n)}%`).join(', ')}">
+        ${segs.map(([id, l, n]) => `<span class="dy-split-seg dy-kit-${id}" style="flex:${n}" title="${l}: ${n} (${pct(n)}%)"></span>`).join('')}
+      </div>
+      <div class="dy-legend dy-legend-split">${segs.map(([id, l, n]) =>
+        `<span class="dy-legend-item"><span class="dy-legend-dot dy-kit-${id}"></span>${l} <strong>${pct(n)}%</strong></span>`).join('')}</div>` : '';
+    return this._reviewSection('Class types', 'From gym attendance',
+      split + this._countBars(t.classTypes, 'pos', 'class'), '');
   },
 
   _reviewSection(title, sub, bars, emptyText, note) {
@@ -771,6 +949,15 @@ const DiaryUI = {
       if (!date) { if (input) input.focus(); return; }
       if (date > DiaryStore.todayKey()) { alert('That date is in the future.'); return; }
       App.render('dy-entry', { date });
+      return;
+    }
+
+    if (action === 'dy-col') {
+      const card = el.closest('.dy-review-card');
+      const out = card && card.querySelector('.dy-cols-readout');
+      if (out) out.textContent = el.dataset.tip;
+      if (card) card.querySelectorAll('.dy-col.active').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
       return;
     }
 

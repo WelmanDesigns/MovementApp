@@ -306,6 +306,42 @@ const run = (ctx, code) => vm.runInContext(code, ctx);
       run(ctx2, `DiaryStore.sessionsBetween('2026-11-22', null)`) === 1);
   }
 
+  // ══ Training patterns (Review charts) ════════════════════════
+  section('Training patterns');
+  {
+    const ctx = makeContext();
+    await run(ctx, `DiaryStore.init()`);
+    // Mondays 3 Nov … 24 Nov 2025 every week except 17 Nov, plus a double class on Thu 6 Nov
+    await run(ctx, `DiaryStore.importAttendance([
+      { date: '2025-11-03', time: '05:55', name: 'BJJ Beginners (Gi)', minutes: 60 },
+      { date: '2025-11-06', time: '17:10', name: 'BJJ All Levels (No Gi)', minutes: 60 },
+      { date: '2025-11-06', time: '18:30', name: 'BJJ All Levels', minutes: 90 },
+      { date: '2025-11-10', time: '09:00', name: 'BJJ Beginners (Gi)', minutes: 60 },
+      { date: '2025-11-24', time: '17:12', name: 'BJJ Beginners (Gi)', minutes: 60 }
+    ])`);
+    const t = run(ctx, `DiaryStore.training('2025-11-03', '2025-11-30', '2025-11-30')`);
+    check('short ranges bucket by week', t.unit === 'week' && t.buckets.length === 4 &&
+      t.buckets.map(b => b.sessions).join(',') === '3,1,0,1', JSON.stringify(t.buckets));
+    check('weekday counts follow sessions (Mon 3, Thu 2)', t.weekdays.join(',') === '3,0,0,2,0,0,0', t.weekdays.join(','));
+    check('time of day buckets', JSON.stringify(t.times) === JSON.stringify({ early: 1, morning: 1, afternoon: 0, evening: 3 }), JSON.stringify(t.times));
+    check('gi / no-gi split from class names', t.kit.gi === 3 && t.kit.nogi === 1 && t.kit.other === 1, JSON.stringify(t.kit));
+    check('class types ranked by count', t.classTypes[0].name === 'BJJ Beginners (Gi)' && t.classTypes[0].count === 3);
+    check('best streak counts consecutive weeks', t.streak.best === 2, JSON.stringify(t.streak));
+    check('current streak runs back from today (this week)', t.streak.current === 1, JSON.stringify(t.streak));
+    check('longest break between training days', t.longestBreak === 13, String(t.longestBreak));
+    check('minutes add up', t.minutes === 330, String(t.minutes));
+    check('milestone: 5 classes, next is 10', t.milestone.total === 5 && t.milestone.next === 10 && t.milestone.reached === null,
+      JSON.stringify(t.milestone));
+    const past = run(ctx, `DiaryStore.training('2025-11-03', '2025-11-16', '2025-12-31')`);
+    check('no current streak for a range that ends in the past', past.streak.current === null);
+    const year = run(ctx, `DiaryStore.training('2025-01-01', '2025-12-31', '2025-12-31')`);
+    check('long ranges bucket by month', year.unit === 'month' && year.buckets.length === 12 && year.buckets[10].sessions === 5);
+    const late = run(ctx, `DiaryStore.training('2025-11-07', '2025-11-30', '2025-11-30')`);
+    check('a range starting late in a week skips the stub first column',
+      late.buckets[0].start === '2025-11-10' && late.sessions === 2, JSON.stringify([late.buckets[0], late.sessions]));
+    check('empty range returns null', run(ctx, `DiaryStore.training('2024-01-01', '2024-01-31', '2025-12-31')`) === null);
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

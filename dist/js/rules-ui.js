@@ -301,14 +301,15 @@ const RulesUI = {
 
   renderChecker(state) {
     const L = RULES_LEGALITY;
-    // Adult ruleset; Masters/juvenile differences are covered in notes and quizzes
-    let stepsHTML = this._pillGroup('Gi or No-Gi', 'gi', L.giModes, state.gi);
+    const age = state.age || 'adult';
+    let stepsHTML = this._pillGroup('Division', 'age', L.ageGroups, age);
+    stepsHTML += this._pillGroup('Gi or No-Gi', 'gi', L.giModes, state.gi);
     if (state.gi) stepsHTML += this._pillGroup('Belt', 'belt', L.belts, state.belt);
     if (state.gi && state.belt) {
       // Pre-shade each technique pill with its legality for the chosen division
       const statuses = {};
       L.techniques.forEach(t => {
-        const res = rulesCheckLegality('adult', state.gi, state.belt, t.id);
+        const res = rulesCheckLegality(age, state.gi, state.belt, t.id);
         statuses[t.id] = res ? res.status : '';
       });
       stepsHTML += this._pillGroup('Technique', 'tech',
@@ -317,16 +318,19 @@ const RulesUI = {
 
     let resultHTML = '';
     if (state.gi && state.belt && state.tech) {
-      const res = rulesCheckLegality('adult', state.gi, state.belt, state.tech);
+      const res = rulesCheckLegality(age, state.gi, state.belt, state.tech);
       if (res) {
         const legal = res.status === 'legal';
-        const dq = res.technique.dq && !legal;
-        const verdict = legal ? 'LEGAL' : (dq ? 'ILLEGAL &mdash; DQ' : 'ILLEGAL');
+        const noPenalty = !legal && rulesIllegalPenalty(res.technique) === 'none';
+        const verdict = legal ? 'LEGAL' : (noPenalty ? 'ILLEGAL &mdash; NO PENALTY' : 'ILLEGAL &mdash; DQ');
+        const division = `${age === 'master' ? 'Masters' : 'Adult'} · ${state.gi === 'nogi' ? 'No-Gi' : 'Gi'} · ${state.belt.charAt(0).toUpperCase() + state.belt.slice(1)} belt`;
         resultHTML = `
           <div class="rules-check-result ${legal ? 'legal' : 'illegal'}" role="status">
             <p class="rules-check-verdict">${legal ? Icon.svg('check-circle', 22) : Icon.svg('ban', 22)} ${verdict}</p>
             <p class="rules-check-tech">${UI.esc(res.technique.name)}</p>
+            <p class="rules-check-note">${UI.esc(division)}</p>
             ${res.note ? `<p class="rules-check-note">${UI.esc(res.note)}</p>` : ''}
+            ${!legal && !noPenalty ? `<p class="rules-check-note">Applying a hold that is banned for your division is a severe foul (IBJJF rule 6.2.3 M).</p>` : ''}
             ${this._img(res.technique.image, res.technique.name, 'rules-check-image')}
             <div class="rules-check-actions">
               <button class="rules-btn-primary" data-action="rules-check-set" data-field="tech" data-value="">Check another</button>

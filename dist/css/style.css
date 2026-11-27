@@ -4533,6 +4533,75 @@ button.dy-l0 { cursor: pointer; }
 .dy-tone-belt-brown { background: var(--belt-brown); }
 .dy-tone-belt-black { background: var(--belt-black); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
 .dy-tone-belt-none { background: var(--text-muted); }
+.dy-hot { color: var(--accent); }
+
+/* Review: milestone progress */
+.dy-ms-track { height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+.dy-ms-fill { height: 100%; border-radius: 5px; background: linear-gradient(90deg, var(--accent-diary-dark), var(--accent-diary)); }
+.dy-ms-text { margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dy-ms-text strong { color: var(--text-primary); }
+
+/* Review: column charts (training rhythm, weekdays) */
+.dy-cols-readout { min-height: 1.2em; margin: -4px 0 10px; font-size: 0.8rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dy-cols-plot {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  gap: 2px;
+  align-items: end;
+  height: 128px;
+  padding-top: 18px; /* room for the peak label */
+  border-bottom: 1px solid var(--hairline-strong);
+}
+.dy-col {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  border-radius: 4px 4px 0 0;
+  cursor: pointer;
+}
+.dy-col:hover, .dy-col.active { background: rgba(255, 255, 255, 0.05); }
+.dy-col:focus-visible { box-shadow: var(--focus-ring); }
+.dy-col-fill { position: relative; display: block; width: 100%; max-width: 28px; border-radius: 4px 4px 0 0; }
+.dy-col-partial .dy-col-fill { opacity: 0.5; }
+.dy-col.active .dy-col-fill { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+.dy-col-val {
+  position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+  padding-bottom: 2px; font-size: 0.7rem; font-weight: 700; color: var(--text-primary); white-space: nowrap;
+}
+.dy-cols-avg {
+  position: absolute; left: 0; right: 0; height: 0; z-index: 1; pointer-events: none;
+  border-top: 1px dashed rgba(255, 255, 255, 0.45);
+}
+.dy-cols-avg span {
+  position: absolute; right: 0; bottom: 2px; padding: 0 4px; border-radius: 4px;
+  font-size: 0.68rem; color: var(--text-secondary); background: var(--bg-card);
+}
+.dy-cols-x {
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+.dy-cols-x span { white-space: nowrap; overflow: visible; }
+
+/* Review: legends + gi/no-gi split */
+.dy-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 0.78rem; color: var(--text-secondary); }
+.dy-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.dy-legend-item strong { color: var(--text-primary); }
+.dy-legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+.dy-legend-split { margin: 8px 0 14px; }
+.dy-split { display: flex; gap: 2px; height: 12px; }
+.dy-split-seg { border-radius: 4px; min-width: 4px; }
+.dy-kit-gi { background: var(--accent-bjj); }
+.dy-kit-nogi { background: var(--accent-belt-dark); }
+.dy-kit-other { background: var(--text-muted); }
 
 /* ── Icon alignment helpers ────────────────────────────────── */
 .streak-fire { display: inline-flex; color: var(--accent); }

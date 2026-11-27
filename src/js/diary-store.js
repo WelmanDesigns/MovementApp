@@ -413,6 +413,122 @@ const DiaryStore = {
     return s;
   },
 
+  // Attendance patterns for the Review charts (startKey null = from the first
+  // logged day). Sessions follow sessionsBetween: a day counts its imported
+  // gym classes, or 1 when it has none.
+  //   buckets  — classes per week (spans up to ~4 months), per month (up to
+  //              3 years) or per quarter: [{ start, end, sessions, partial }]
+  //   unit     — 'week' | 'month' | 'quarter'; perUnit = average per unit
+  //   weekdays — sessions Mon…Sun; times — gym check-ins by time of day
+  //   kit      — gym classes split gi / nogi / other; classTypes — by name
+  //   streak   — weeks in a row with a class: best (in range) and current
+  //              (only when endKey is today; this week may still be empty)
+  //   longestBreak — most days between two training days in range
+  //   milestone — all-time count, last milestone reached and the next one
+  training(startKey, endKey, todayKey) {
+    todayKey = todayKey || this.todayKey();
+    const all = Object.values(this._entries).sort((a, b) => a.date.localeCompare(b.date));
+    const daySessions = e => (e.gymClasses || []).filter(Boolean).length || 1;
+    const entries = all.filter(e => (!startKey || e.date >= startKey) && (!endKey || e.date <= endKey));
+    if (!entries.length) return null;
+    const first = startKey || entries[0].date;
+    const last = endKey || todayKey;
+    const spanDays = Math.round((this.parseKey(last) - this.parseKey(first)) / 864e5) + 1;
+
+    // Buckets
+    const unit = spanDays <= 120 ? 'week' : spanDays <= 1100 ? 'month' : 'quarter';
+    const bucketStart = key => {
+      if (unit === 'week') return this.weekStart(key);
+      const [y, m] = key.split('-').map(Number);
+      const mm = unit === 'month' ? m : Math.floor((m - 1) / 3) * 3 + 1;
+      return y + '-' + String(mm).padStart(2, '0') + '-01';
+    };
+    const nextBucket = key => {
+      if (unit === 'week') return this.addDays(key, 7);
+      const d = this.parseKey(key);
+      d.setMonth(d.getMonth() + (unit === 'month' ? 1 : 3));
+      return this.todayKey(d);
+    };
+    const buckets = [];
+    let b0 = bucketStart(first);
+    // A range that starts late in its first week/month would draw a stub
+    // column; begin at the next one (those days still count everywhere else)
+    if (nextBucket(b0) <= last &&
+      (this.parseKey(first) - this.parseKey(b0)) * 2 > this.parseKey(nextBucket(b0)) - this.parseKey(b0)) {
+      b0 = nextBucket(b0);
+    }
+    for (let b = b0; b <= last; b = nextBucket(b)) {
+      const end = this.addDays(nextBucket(b), -1);
+      buckets.push({ start: b, end, sessions: 0, partial: b < first || end > last });
+    }
+    const weekdays = [0, 0, 0, 0, 0, 0, 0];
+    const times = { early: 0, morning: 0, afternoon: 0, evening: 0 };
+    const kit = { gi: 0, nogi: 0, other: 0 };
+    const types = new Map();
+    let sessions = 0, minutes = 0, bi = 0;
+    for (const e of entries) {
+      const n = daySessions(e);
+      sessions += n;
+      while (bi < buckets.length - 1 && e.date > buckets[bi].end) bi++;
+      if (e.date >= buckets[0].start) buckets[bi].sessions += n;
+      weekdays[(this.parseKey(e.date).getDay() + 6) % 7] += n;
+      const gym = (e.gymClasses || []).filter(Boolean);
+      minutes += gym.length ? gym.reduce((a, c) => a + (Number(c.minutes) || 60), 0) : 60;
+      for (const c of gym) {
+        const h = parseInt(String(c.time || '').split(':')[0], 10);
+        if (h >= 0 && h < 24) times[h < 7 ? 'early' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening']++;
+        const name = String(c.name || '').trim().replace(/\s+/g, ' ');
+        if (!name) continue;
+        kit[/no[\s-]?gi/i.test(name) ? 'nogi' : /\bgi\b/i.test(name) ? 'gi' : 'other']++;
+        const key = name.toLowerCase();
+        if (!types.has(key)) types.set(key, { name, count: 0 });
+        types.get(key).count++;
+      }
+    }
+    const unitDays = { week: 7, month: 30.44, quarter: 91.31 }[unit];
+
+    // Week streaks (Monday keys)
+    const weeks = new Set(entries.map(e => this.weekStart(e.date)));
+    let best = 0, run = 0;
+    for (let w = this.weekStart(first); w <= last; w = this.addDays(w, 7)) {
+      run = weeks.has(w) ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+    let current = null;
+    if (last === todayKey) {
+      current = 0;
+      let w = this.weekStart(todayKey);
+      if (!weeks.has(w)) w = this.addDays(w, -7); // this week isn't over yet
+      while (weeks.has(w)) { current++; w = this.addDays(w, -7); }
+    }
+
+    let longestBreak = 0;
+    for (let i = 1; i < entries.length; i++) {
+      const gap = Math.round((this.parseKey(entries[i].date) - this.parseKey(entries[i - 1].date)) / 864e5) - 1;
+      longestBreak = Math.max(longestBreak, gap);
+    }
+
+    // Milestones are all-time, whatever the range
+    const STEPS = [10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 750, 1000];
+    const target = i => i < STEPS.length ? STEPS[i] : 1000 * (i - STEPS.length + 2);
+    let total = 0, reached = null, ti = 0;
+    for (const e of all) {
+      total += daySessions(e);
+      while (total >= target(ti)) { reached = { count: target(ti), date: e.date }; ti++; }
+    }
+
+    return {
+      unit, buckets, sessions, minutes, spanDays,
+      perUnit: sessions / Math.max(1, spanDays / unitDays),
+      perWeek: sessions / Math.max(1, spanDays / 7),
+      weekdays, times, kit,
+      classTypes: [...types.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      streak: { best, current },
+      longestBreak,
+      milestone: { total, reached, next: target(ti) }
+    };
+  },
+
   // ── Internal ──────────────────────────────────────────────────
 
   _req(storeName, mode, fn) {

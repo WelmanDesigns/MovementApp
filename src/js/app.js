@@ -9,7 +9,7 @@ const App = {
 
   _currentGameplan: null,
 
-  _checkerState: { gi: null, belt: null, tech: null },
+  _checkerState: { age: 'adult', gi: null, belt: null, tech: null },
   _lastQuizResult: null,
 
   init() {
@@ -940,7 +940,7 @@ const App = {
         }
 
         if (action === 'rules-check-reset') {
-          this._checkerState = { gi: null, belt: null, tech: null };
+          this._checkerState = { age: this._checkerState.age || 'adult', gi: null, belt: null, tech: null };
           this.render('rules-checker');
           return;
         }
