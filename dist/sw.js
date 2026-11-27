@@ -1,4 +1,4 @@
-const CACHE_NAME = 'movement-app-vfcbf8cb3cbf3';
+const CACHE_NAME = 'movement-app-vd2819e879573';
 const ASSETS = [
   './',
   './index.html',
@@ -24,6 +24,7 @@ const ASSETS = [
   './js/belt-store.js',
   './js/belt-ui.js',
   './js/diary-store.js',
+  './js/insights.js',
   './js/diary-ui.js',
   './js/backup.js',
   './js/ui.js',

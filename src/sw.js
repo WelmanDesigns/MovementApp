@@ -24,6 +24,7 @@ const ASSETS = [
   './js/belt-store.js',
   './js/belt-ui.js',
   './js/diary-store.js',
+  './js/insights.js',
   './js/diary-ui.js',
   './js/backup.js',
   './js/ui.js',

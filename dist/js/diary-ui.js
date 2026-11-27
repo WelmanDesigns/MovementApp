@@ -99,6 +99,8 @@ const DiaryUI = {
           <p class="dy-past-hint">Or tap any day on the calendar above.</p>
         </div>
 
+        ${this.focusCard(4)}
+
         ${entries.length ? `<h2 class="home-section-title dy-recent-title">Recent</h2>
           <div class="dy-entry-list">${list}</div>` : ''}
       </div>`;
@@ -220,6 +222,7 @@ const DiaryUI = {
       <div class="dy-tile"><span class="dy-tile-val${cls ? ' ' + cls : ''}">${value}</span><span class="dy-tile-label">${label}</span></div>`;
 
     const t = s.classes ? DiaryStore.training(start, end, today) : null;
+    const r = s.rolls ? Insights.rolls(start, end, today, t ? t.buckets : []) : null;
 
     let body;
     if (!s.classes) {
@@ -255,6 +258,10 @@ const DiaryUI = {
         ${this._reviewSection('Techniques drilled', 'Sweeps · subs · control',
           this._techBars(s.techniques),
           'Add a sweep, submission or control to your drilled positions to see them here.')}
+
+        ${this._rollInsights(r)}
+        ${this._rollTrend(r, t)}
+        ${this._comboSection(r)}
 
         ${this._reviewSection('Top submissions hit', 'In rolls',
           this._countBars(s.hits, 'hit', 'time'),
@@ -292,6 +299,138 @@ const DiaryUI = {
         ${this._rankRows(rf)}
         ${body}
       </div>`;
+  },
+
+  // ── Review: roll analytics (Insights.rolls) ──────────────────
+
+  _rollInsights(r) {
+    if (!r) return '';
+    const fmt = n => (Math.round(n * 10) / 10).toFixed(1);
+    // Arrow vs the previous period; `good` says which direction is good
+    const delta = (cur, prev, good, unit) => {
+      if (prev == null) return '';
+      const d = cur - prev;
+      if (Math.abs(d) < (unit === '%' ? 1 : 0.05)) return '<span class="dy-delta">=</span>';
+      const better = (d > 0) === (good === 'up');
+      const shown = unit === '%' ? Math.abs(Math.round(d)) + '%' : fmt(Math.abs(d));
+      return `<span class="dy-delta ${better ? 'dy-win' : 'dy-loss'}" title="vs the period before">${d > 0 ? '↑' : '↓'}${shown}</span>`;
+    };
+    const p = r.prev;
+    const stat = (val, label, d) => `
+      <div class="dy-rstat"><span class="dy-rstat-val">${val}${d}</span><span class="dy-rstat-label">${label}</span></div>`;
+    const findings = r.findings.length
+      ? `<ul class="dy-findings">${r.findings.map(f =>
+          `<li class="dy-find dy-find-${f.tone}">${UI.esc(f.text)}</li>`).join('')}</ul>`
+      : `<p class="dy-review-none">Name your subs and their positions on each roll to unlock insights here.</p>`;
+    return `
+      <section class="dy-review-card">
+        <div class="dy-review-head">
+          <h2 class="dy-review-title">Roll insights</h2>
+          <span class="dy-review-sub">${r.rolls} roll${r.rolls !== 1 ? 's' : ''}</span>
+        </div>
+        <div class="dy-rstats">
+          ${stat(r.finishPct + '%', 'Rolls with a finish', delta(r.finishPct, p && p.finishPct, 'up', '%'))}
+          ${stat(r.cleanPct + '%', 'Rolls without a tap', delta(r.cleanPct, p && p.cleanPct, 'up', '%'))}
+          ${stat(fmt(r.perRollHit), 'Subs per roll', delta(r.perRollHit, p && p.perRollHit, 'up'))}
+          ${stat(fmt(r.perRollTapped), 'Taps per roll', delta(r.perRollTapped, p && p.perRollTapped, 'down'))}
+        </div>
+        ${findings}
+        ${p ? `<p class="dy-review-note">Arrows compare with the same length of time just before (${p.rolls} rolls).</p>` : ''}
+      </section>`;
+  },
+
+  // Subs hit (up) vs tapped (down) per week/month — diverging columns
+  _rollTrend(r, t) {
+    if (!r || !t || r.trend.filter(b => b.rolls).length < 2) return '';
+    const max = Math.max(1, ...r.trend.map(b => Math.max(b.hit, b.tapped)));
+    const every = Math.ceil(r.trend.length / 6);
+    const cols = r.trend.map(b => {
+      const lbl = this._bucketLabel(t, b, true);
+      const tip = b.rolls
+        ? `${lbl}: ${b.hit} hit, ${b.tapped} tapped in ${b.rolls} roll${b.rolls !== 1 ? 's' : ''}`
+        : `${lbl}: no rolls`;
+      const h = v => v ? Math.max(4, v / max * 100).toFixed(1) : 0;
+      return `
+        <button class="dy-col dy-div-col${b.partial ? ' dy-col-partial' : ''}" data-action="dy-col"
+          data-tip="${UI.esc(tip)}" title="${UI.esc(tip)}" aria-label="${UI.esc(tip)}">
+          <span class="dy-div-up"><span class="dy-div-fill dy-tone-hit" style="height:${h(b.hit)}%"></span></span>
+          <span class="dy-div-down"><span class="dy-div-fill dy-tone-tap" style="height:${h(b.tapped)}%"></span></span>
+        </button>`;
+    }).join('');
+    const labels = r.trend.map((b, i) => `<span>${i % every === 0 ? UI.esc(this._bucketLabel(t, b)) : ''}</span>`).join('');
+    const unit = { week: 'Per week', month: 'Per month', quarter: 'Per quarter' }[t.unit];
+    return `
+      <section class="dy-review-card">
+        <div class="dy-review-head">
+          <h2 class="dy-review-title">Subs over time</h2>
+          <span class="dy-review-sub">${unit} · hit ↑ tapped ↓</span>
+        </div>
+        <p class="dy-cols-readout" aria-live="polite">Tap a bar for details</p>
+        <div class="dy-cols" style="--n:${r.trend.length}">
+          <div class="dy-cols-plot dy-div-plot">${cols}</div>
+          <div class="dy-cols-x" aria-hidden="true">${labels}</div>
+        </div>
+        <div class="dy-legend">
+          <span class="dy-legend-item"><span class="dy-legend-dot dy-tone-hit"></span>Subs hit</span>
+          <span class="dy-legend-item"><span class="dy-legend-dot dy-tone-tap"></span>Got subbed</span>
+        </div>
+      </section>`;
+  },
+
+  // Technique + position pairs: your finishes and where you get caught
+  _comboSection(r) {
+    if (!r || (!r.hitCombos.length && !r.tapCombos.length)) return '';
+    const TOP = 5;
+    const list = (rows, tone, verb) => {
+      if (!rows.length) return `<p class="dy-review-none">None named yet.</p>`;
+      const max = rows[0].count;
+      const more = rows.length - TOP;
+      return `<ol class="dy-bars">${rows.slice(0, TOP).map(c => this._barRow(
+        c.technique + (c.from ? ' · ' + c.from : ''), c.count, c.count / max * 100, tone,
+        `${c.technique}${c.from ? ' from ' + c.from : ''}: ${verb} ${c.count} time${c.count !== 1 ? 's' : ''}`)).join('')}</ol>` +
+        (more > 0 ? `<p class="dy-review-more">+ ${more} more</p>` : '');
+    };
+    return `
+      <section class="dy-review-card">
+        <div class="dy-review-head">
+          <h2 class="dy-review-title">Finishing combos</h2>
+          <span class="dy-review-sub">Submission · position</span>
+        </div>
+        <h3 class="dy-combo-head dy-win">Your finishes</h3>
+        ${list(r.hitCombos, 'hit', 'hit')}
+        <h3 class="dy-combo-head dy-loss">Where you get caught</h3>
+        ${list(r.tapCombos, 'tap', 'caught')}
+      </section>`;
+  },
+
+  // ── Focus for next class (Insights.focus) ────────────────────
+
+  FOCUS_ICONS: { defend: ['shield', 'danger'], curriculum: ['belt', 'belt'], revisit: ['refresh', 'diary'] },
+
+  focusCard(limit) {
+    if (typeof Insights === 'undefined') return '';
+    let items;
+    try { items = Insights.focus(DiaryStore.todayKey(), limit || 4); } catch (e) { console.error('Focus list failed', e); return ''; }
+    if (!items.length) return '';
+    const rows = items.map(it => {
+      const [icon, tone] = this.FOCUS_ICONS[it.kind];
+      const nav = it.nav === 'bt-stage'
+        ? `data-nav="bt-stage" data-stage-id="${UI.esc(it.stageId)}"` : `data-nav="${it.nav}"`;
+      return `
+        <button class="focus-item" ${nav}>
+          ${Icon.badge(icon, tone)}
+          <span class="focus-text">
+            <span class="focus-title">${UI.esc(it.title)}${it.detail ? ` <span class="focus-detail">${UI.esc(it.detail)}</span>` : ''}</span>
+            <span class="focus-reason">${UI.esc(it.reason)}</span>
+          </span>
+          <span class="list-row-trail">${Icon.svg('chevron-right', 16)}</span>
+        </button>`;
+    }).join('');
+    return `
+      <section class="focus-card" aria-label="Focus for next class">
+        <div class="focus-head">${Icon.svg('target', 18)}<h2>Focus for next class</h2></div>
+        <div class="focus-list">${rows}</div>
+      </section>`;
   },
 
   // ── Review charts (attendance patterns) ──────────────────────

@@ -126,6 +126,8 @@ const UI = {
           ${todayAction}
         </section>
 
+        ${DiaryUI.focusCard(3)}
+
         <div class="section-head"><h2>Workouts</h2></div>
         <div class="tile-grid">
           <button class="tile" data-nav="hip-home">

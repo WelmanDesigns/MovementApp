@@ -19,6 +19,7 @@ const BeltUI = {
         suggestOpen: {},
         statusFilter: 'all',
         belowOnly: false,
+        staleOnly: false,
         query: ''
       };
     }
@@ -201,6 +202,13 @@ const BeltUI = {
         (meta.minimumClasses ? (n >= meta.minimumClasses ? ' · minimum met' : ` · ${meta.minimumClasses - n} to go`) : '');
     }
 
+    let readyLine = '';
+    if (meta.id === this._nextStageId && typeof Insights !== 'undefined') {
+      const rd = Insights.readiness(meta.id);
+      const drilled = rd && rd.parts.find(p => p.key === 'drilled');
+      if (rd) readyLine = `Readiness ${rd.pct}%` + (drilled ? ` · ${drilled.text} moves drilled lately` : '');
+    }
+
     const status = summary.started
       ? `<span class="bt-stage-card-pct">${pct}%</span> ${UI.esc(progressBits.join(' · '))}`
       : '<span class="bt-not-started">Not started</span>';
@@ -218,6 +226,7 @@ const BeltUI = {
           <span class="bt-stage-card-title">${UI.esc(meta.title)}</span>
           ${metaBits.length ? `<span class="bt-stage-card-meta">${UI.esc(metaBits.join(' · '))}</span>` : ''}
           ${classLine ? `<span class="bt-stage-card-classes">${UI.esc(classLine)}</span>` : ''}
+          ${readyLine ? `<span class="bt-stage-card-ready">${UI.esc(readyLine)}</span>` : ''}
           <span class="meter bt-stage-card-meter" style="--tone: var(--belt-${meta.belt})"><span style="width:${pct}%"></span></span>
           <span class="bt-stage-card-progress">${status}</span>
         </span>
@@ -234,6 +243,8 @@ const BeltUI = {
     const totalDefaults = template.sections.reduce(
       (n, s) => n + s.groups.reduce((m, g) => m + g.defaultMoves.length, 0), 0);
     this._initView(stageId, totalDefaults > 60);
+    this._today = DiaryStore.todayKey();
+    this._practice = typeof Insights !== 'undefined' ? Insights.practice(stageId) : new Map();
 
     const metaChips = [];
     if (template.minimumClasses) {
@@ -258,7 +269,10 @@ const BeltUI = {
           ${metaChips.length ? `<p class="bt-stage-meta">${metaChips.map(c => `<span class="bt-chip">${UI.esc(c)}</span>`).join('')}</p>` : ''}
           ${template.description ? `<p class="bt-stage-desc">${UI.esc(template.description)}</p>` : ''}
           <p class="bt-stage-summary" id="bt-stage-summary" role="status">${UI.esc(this._summaryText(stageId))}</p>
+          <p class="bt-stage-diary" id="bt-stage-diary">${UI.esc(this._diaryText(stageId))}</p>
         </header>
+
+        ${this._readinessHTML(stageId)}
 
         <details class="bt-stage-notes" ${stage.stageNotes ? 'open' : ''}>
           <summary>Stage notes</summary>
@@ -277,6 +291,8 @@ const BeltUI = {
             </select>
             <button class="bt-toggle ${this._view.belowOnly ? 'active' : ''}" data-action="bt-filter-below"
                     aria-pressed="${this._view.belowOnly}">Below requirement</button>
+            <button class="bt-toggle ${this._view.staleOnly ? 'active' : ''}" data-action="bt-filter-stale"
+                    aria-pressed="${this._view.staleOnly}" title="Not drilled in the last 60 days">Needs drilling</button>
             <button class="bt-toggle" data-action="bt-collapse-all">Collapse all</button>
             <button class="bt-toggle" data-action="bt-expand-all">Expand all</button>
           </div>
@@ -293,6 +309,73 @@ const BeltUI = {
     if (s.hasExact) bits.push(s.readyCount + ' of ' + s.listTotal + ' techniques marked ready');
     if (s.groupsWithReq) bits.push(s.groupsComplete + ' of ' + s.groupsWithReq + ' categories complete');
     return bits.join(' · ');
+  },
+
+  // "Diary: 12 of 40 moves drilled · 5 not in 60+ days"
+  _diaryText(stageId) {
+    if (typeof Insights === 'undefined') return '';
+    const moves = Insights.stageMoves(stageId);
+    if (!moves.length) return '';
+    let drilled = 0, stale = 0;
+    for (const m of moves) {
+      const f = Insights.freshness(this._practice.get(m.id), this._today);
+      if (f !== 'never') drilled++;
+      if (f === 'stale') stale++;
+    }
+    if (!drilled) return 'Diary: none of these moves logged yet — name your drills to track them here';
+    return `Diary: ${drilled} of ${moves.length} moves drilled` +
+      (stale ? ` · ${stale} not in ${Insights.STALE_DAYS}+ days` : '');
+  },
+
+  _readinessHTML(stageId) {
+    if (typeof Insights === 'undefined') return '';
+    const rd = Insights.readiness(stageId, this._today);
+    if (!rd || rd.reached) return '';
+    const meta = BeltData.getStageMeta(stageId);
+    const what = meta.stageType === 'promotion_exam' ? 'this exam' : 'this stripe';
+    const rows = rd.parts.map(p => `
+      <div class="bt-ready-row">
+        <span class="bt-ready-label">${UI.esc(p.label)}</span>
+        <span class="meter bt-ready-meter" style="--tone: var(--accent-belt)"><span style="width:${Math.round(p.frac * 100)}%"></span></span>
+        <span class="bt-ready-val">${UI.esc(p.text)}</span>
+      </div>`).join('');
+    return `
+      <section class="bt-ready" aria-label="Readiness">
+        <div class="bt-ready-head">
+          <span class="bt-ready-title">Ready for ${what}</span>
+          <span class="bt-ready-pct">${rd.pct}%</span>
+        </div>
+        ${rows}
+        <p class="bt-ready-note">Drilled = logged in the Diary in the last ${Insights.STALE_DAYS} days. Each part counts equally.</p>
+      </section>`;
+  },
+
+  // Small line under a move: diary practice. { f: freshness, html }
+  _diaryLine(m) {
+    const p = this._practice && this._practice.get(m.id);
+    const f = typeof Insights !== 'undefined' ? Insights.freshness(p, this._today) : 'never';
+    if (f === 'never') return { f, html: '' };
+    const fmt = k => DiaryStore.parseKey(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const bits = [];
+    if (p.days.length) bits.push(`Drilled ${p.days.length}×`);
+    if (p.hits) bits.push(`${p.days.length ? 'hit' : 'Hit'} ${p.hits}× in rolls`);
+    bits.push(f === 'stale' ? `last ${Insights.daysSince(p.last, this._today)} days ago` : 'last ' + fmt(p.last));
+    return { f, html: `<span class="bt-move-diary${f === 'stale' ? ' bt-move-diary-stale' : ''}">${UI.esc(bits.join(' · '))}</span>` };
+  },
+
+  _refreshDiary(stageId, moveId) {
+    if (typeof Insights === 'undefined') return;
+    this._practice = Insights.practice(stageId);
+    const move = BeltStore.getMove(stageId, moveId);
+    const li = document.querySelector(`.bt-move[data-move-id="${moveId}"]`);
+    if (move && li) {
+      const { f, html } = this._diaryLine(move);
+      li.dataset.drill = f;
+      const holder = li.querySelector('.bt-move-diary-slot');
+      if (holder) holder.innerHTML = html;
+    }
+    const sum = document.getElementById('bt-stage-diary');
+    if (sum) sum.textContent = this._diaryText(stageId);
   },
 
   _sectionStatusText(stageId, sec) {
@@ -398,8 +481,9 @@ const BeltUI = {
         </li>`;
     }
 
+    const diary = this._diaryLine(m);
     return `
-      <li class="bt-move ${ready ? 'bt-move-ready' : ''}" data-move-id="${m.id}"
+      <li class="bt-move ${ready ? 'bt-move-ready' : ''}" data-move-id="${m.id}" data-drill="${diary.f}"
           data-search="${UI.esc((m.name + ' ' + (m.notes || '')).toLowerCase())}" data-status="${m.status}">
         <div class="bt-move-row">
           <span class="bt-move-readymark" aria-hidden="true">${ready ? '&#x2713;' : ''}</span>
@@ -411,6 +495,7 @@ const BeltUI = {
             ${statusMeta.label}${m.notes ? ' ' + Icon.svg('note', 13, 'bt-note-icon') : ''}
           </button>
         </div>
+        <div class="bt-move-diary-slot">${diary.html}</div>
         <div class="bt-move-editor" ${editorOpen ? '' : 'hidden'}>
           <label class="bt-field">Status
             <select class="bt-status-select" data-move-id="${m.id}" aria-label="Status for ${UI.esc(m.name)}">
@@ -420,6 +505,10 @@ const BeltUI = {
           <label class="bt-field">Notes
             <textarea class="bt-move-notes" rows="3" data-move-id="${m.id}"
                       placeholder="Key details (autosaved)" aria-label="Notes for ${UI.esc(m.name)}">${UI.esc(m.notes || '')}</textarea>
+          </label>
+          <label class="bt-field">Also counts in Diary as
+            <input class="bt-move-aliases" data-move-id="${m.id}" value="${UI.esc(m.diaryAliases || '')}"
+                   placeholder="e.g. flower sweep, pendulum" aria-label="Diary names for ${UI.esc(m.name)}">
           </label>
           <div class="bt-move-tools">
             <button class="bt-mini-btn" data-action="bt-move-up" data-move-id="${m.id}" aria-label="Move ${UI.esc(m.name)} up">&#x2191; Up</button>
@@ -506,6 +595,13 @@ const BeltUI = {
         this._view.belowOnly = !this._view.belowOnly;
         el.classList.toggle('active', this._view.belowOnly);
         el.setAttribute('aria-pressed', String(this._view.belowOnly));
+        this._applyFilters();
+        return;
+
+      case 'bt-filter-stale':
+        this._view.staleOnly = !this._view.staleOnly;
+        el.classList.toggle('active', this._view.staleOnly);
+        el.setAttribute('aria-pressed', String(this._view.staleOnly));
         this._applyFilters();
         return;
 
@@ -618,6 +714,10 @@ const BeltUI = {
       BeltStore.updateMove(stageId, t.dataset.moveId, { notes: t.value });
       return;
     }
+    if (t.classList.contains('bt-move-aliases')) {
+      BeltStore.updateMove(stageId, t.dataset.moveId, { diaryAliases: t.value });
+      return;
+    }
   },
 
   handleChange(e) {
@@ -628,6 +728,11 @@ const BeltUI = {
     if (t.id === 'bt-status-filter') {
       this._view.statusFilter = t.value;
       this._applyFilters();
+      return;
+    }
+    // Name or diary names settled (blur) — re-match against the Diary
+    if (t.classList.contains('bt-move-aliases') || t.classList.contains('bt-move-name')) {
+      this._refreshDiary(stageId, t.dataset.moveId);
       return;
     }
     if (t.classList.contains('bt-status-select')) {
@@ -698,7 +803,7 @@ const BeltUI = {
     if (!v) return;
     const q = (v.query || '').toLowerCase().trim();
     const status = v.statusFilter;
-    const filtering = !!q || status !== 'all' || v.belowOnly;
+    const filtering = !!q || status !== 'all' || v.belowOnly || v.staleOnly;
 
     document.querySelectorAll('.bt-section:not(.bt-review-section)').forEach(sec => {
       let sectionHasVisible = false;
@@ -711,7 +816,8 @@ const BeltUI = {
         grp.querySelectorAll('.bt-move').forEach(li => {
           const matchQ = !q || (li.dataset.search || '').includes(q);
           const matchS = status === 'all' || li.dataset.status === status;
-          const show = matchQ && matchS;
+          const matchD = !v.staleOnly || (!!li.dataset.drill && li.dataset.drill !== 'recent');
+          const show = matchQ && matchS && matchD;
           li.hidden = !show;
           if (show) groupHasMatch = true;
         });
@@ -721,7 +827,7 @@ const BeltUI = {
             if ((item.dataset.search || '').includes(q)) groupHasMatch = true;
           });
         }
-        grp.hidden = filtering && !groupHasMatch && (q !== '' || status !== 'all');
+        grp.hidden = filtering && !groupHasMatch && (q !== '' || status !== 'all' || v.staleOnly);
         if (!grp.hidden) sectionHasVisible = true;
       });
       sec.hidden = filtering && !sectionHasVisible;

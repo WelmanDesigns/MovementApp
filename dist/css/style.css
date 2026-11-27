@@ -4623,3 +4623,86 @@ button.dy-l0 { cursor: pointer; }
 .backup-status-ok { background: rgba(52, 211, 153, 0.12); color: var(--success-light); }
 .backup-status-error { background: rgba(248, 113, 113, 0.12); color: var(--danger); }
 .backup-note { margin-top: 16px; font-size: 0.82rem; color: var(--text-muted); line-height: 1.5; }
+
+/* ── Focus for next class (home + diary) ───────────────────── */
+.focus-card {
+  margin: 16px 0;
+  background: var(--bg-card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.focus-head { display: flex; align-items: center; gap: 8px; padding: 14px 14px 4px; color: var(--accent); }
+.focus-head h2 { font-size: 1rem; font-weight: 700; color: var(--text-primary); }
+.focus-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  transition: background var(--transition);
+}
+.focus-item + .focus-item::before {
+  content: ''; position: absolute; top: 0; left: 66px; right: 0; height: 1px; background: var(--hairline);
+}
+.focus-item:hover, .focus-item:active { background: var(--bg-card-hover); }
+.focus-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.focus-title { font-size: 0.95rem; font-weight: 600; color: var(--text-primary); }
+.focus-detail { font-weight: 400; color: var(--text-secondary); font-size: 0.85rem; }
+.focus-reason { font-size: 0.8rem; color: var(--text-muted); }
+.dy-home-screen .focus-card { margin-top: 20px; }
+
+/* ── Review: roll insights ─────────────────────────────────── */
+.dy-rstats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+.dy-rstat {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 10px 12px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.04);
+}
+.dy-rstat-val { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 6px; }
+.dy-rstat-label { font-size: 0.75rem; color: var(--text-secondary); }
+.dy-delta { font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
+.dy-findings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dy-find {
+  position: relative; padding: 8px 10px 8px 14px; border-radius: 8px;
+  font-size: 0.88rem; line-height: 1.4; background: rgba(255, 255, 255, 0.03);
+}
+.dy-find::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; }
+.dy-find-win::before { background: var(--success); }
+.dy-find-loss::before { background: var(--danger); }
+.dy-combo-head { font-size: 0.8rem; font-weight: 600; margin: 4px 0 8px; }
+.dy-combo-head + .dy-bars, .dy-combo-head + .dy-review-none { margin-bottom: 14px; }
+
+/* Diverging columns: hits above the axis, taps below */
+.dy-div-plot { height: 140px; padding-top: 0; border-bottom: 0; align-items: stretch; }
+.dy-div-col { flex-direction: column; align-items: stretch; border-radius: 4px; }
+.dy-div-up, .dy-div-down { flex: 1; display: flex; justify-content: center; }
+.dy-div-up { align-items: flex-end; border-bottom: 1px solid var(--hairline-strong); }
+.dy-div-down { align-items: flex-start; }
+.dy-div-fill { display: block; width: 100%; max-width: 28px; }
+.dy-div-up .dy-div-fill { border-radius: 4px 4px 0 0; }
+.dy-div-down .dy-div-fill { border-radius: 0 0 4px 4px; }
+.dy-col-partial .dy-div-fill { opacity: 0.5; }
+.dy-div-col.active .dy-div-fill { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+
+/* ── Belt Tracker: diary practice + readiness ──────────────── */
+.bt-stage-diary { font-size: 0.82rem; color: var(--accent-diary); margin-top: 6px; }
+.bt-stage-card-ready { font-size: 0.78rem; color: var(--accent-diary); }
+.bt-move-diary { display: block; padding: 0 6px 4px 30px; font-size: 0.74rem; color: var(--accent-diary); }
+.bt-move-diary-stale { color: var(--highlight); }
+.bt-move-aliases {
+  padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--bg-secondary); color: var(--text-primary); font-size: 0.88rem; font-family: inherit;
+}
+.bt-ready {
+  margin: 16px 0 0; padding: 14px;
+  background: var(--bg-card); border: 1px solid var(--hairline); border-radius: var(--radius);
+}
+.bt-ready-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.bt-ready-title { font-weight: 700; }
+.bt-ready-pct { font-size: 1.4rem; font-weight: 700; color: var(--accent-belt); font-variant-numeric: tabular-nums; }
+.bt-ready-row { display: grid; grid-template-columns: 9.5em 1fr auto; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.82rem; }
+.bt-ready-label { color: var(--text-secondary); }
+.bt-ready-val { color: var(--text-primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bt-ready-note { font-size: 0.74rem; color: var(--text-muted); margin-top: 4px; }

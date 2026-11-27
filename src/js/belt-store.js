@@ -236,6 +236,7 @@ const BeltStore = {
     if (patch.name !== undefined) move.name = patch.name;
     if (patch.notes !== undefined) move.notes = patch.notes;
     if (patch.status !== undefined) move.status = patch.status;
+    if (patch.diaryAliases !== undefined) move.diaryAliases = patch.diaryAliases;
     this._touch(stage);
     return move;
   },
