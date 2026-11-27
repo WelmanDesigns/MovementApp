@@ -4,6 +4,14 @@
 
 const RULES_UNITS = [
   {
+    id: 'changes2027',
+    title: 'What\'s New in 2027',
+    icon: '&#x2728;',
+    sub: 'Biggest changes from 2026',
+    cards: 'changes2027',
+    lessons: []
+  },
+  {
     id: 'scoreboard',
     title: 'Scoreboard Basics',
     icon: '&#x1F4CA;',
@@ -41,6 +49,81 @@ const RULES_UNITS = [
 // ── Rule cards ─────────────────────────────────────────────────
 
 const RULES_CARDS = {
+  changes2027: [
+    {
+      id: 'ch-straight-ankle',
+      title: 'Straight Ankle Lock: Not for White Belts',
+      badge: 'New for 2027',
+      rule: 'The straight ankle lock is now illegal for white belts of every age (Adult to Master 8) and for juveniles aged 16–17. Applying it is a severe foul, which means disqualification.',
+      explain: 'All 2027 changes take effect on 1 January 2027. Blue and purple belts get a small freedom: turning toward the foot that is not being attacked while applying a straight ankle lock is no longer illegal for them.',
+      table: {
+        head: ['Belt', '2026', '2027'],
+        rows: [
+          ['White (adult & masters)', 'Legal', 'Illegal — DQ'],
+          ['Blue / purple: turning toward the unattacked foot', 'Illegal', 'Legal'],
+          ['Brown / black', 'Legal', 'Legal']
+        ]
+      }
+    },
+    {
+      id: 'ch-jump-guard',
+      title: 'Jumping Guard: DQ for White Belts',
+      badge: 'New for 2027',
+      rule: 'Jumping to closed guard on a standing opponent is now a severe foul — immediate disqualification — for all white belts and for kids up to 15.',
+      explain: 'This includes attacks launched by jumping, such as flying triangles and flying armbars.',
+      table: {
+        head: ['', '2026', '2027'],
+        rows: [
+          ['White belt jumps closed guard', 'Serious foul, penalty + restart', 'Severe foul, disqualification']
+        ]
+      }
+    },
+    {
+      id: 'ch-takedown',
+      title: 'Takedown on a Hanging Guard-Jumper',
+      badge: 'New for 2027',
+      rule: 'If the opponent jumps closed guard and hangs on while you stay standing, there is no longer a 3-second limit to bring them down.',
+      explain: 'To score the 2-point takedown, make them land on their back, side or seated, then hold top control for 3 seconds as usual.'
+    },
+    {
+      id: 'ch-20-seconds',
+      title: 'Two 20-Second Rules',
+      badge: 'New for 2027',
+      rule: 'Two positions now come with a 20-second clock to make progress.',
+      table: {
+        head: ['Situation', 'After 20 seconds'],
+        rows: [
+          ['Double guard pull: nobody on top or scoring', 'Stopped, penalty to both, restart standing — even if a submission or score is close'],
+          ['Gripping the lapel or belt with a leg wrapped in a controlling position (new)', 'Penalty for lack of combativeness unless you progress']
+        ]
+      }
+    },
+    {
+      id: 'ch-disciplinary',
+      title: 'Disciplinary Disqualification',
+      badge: 'New for 2027',
+      rule: 'IBJJF can now turn a severe foul into a disciplinary disqualification when it was done on purpose or with reckless disregard for injuring the opponent (including disproportionate force).',
+      explain: 'The same applies to any action meant to injure, even if it is not on the severe-foul list. It is at IBJJF\'s discretion and requested by the event\'s referee coordinator.'
+    },
+    {
+      id: 'ch-other',
+      title: 'Other Changes',
+      badge: 'New for 2027',
+      rule: 'A few smaller changes worth knowing.',
+      table: {
+        head: ['Change', 'What it means'],
+        rows: [
+          ['Match stopped mid-submission (nobody\'s fault)', 'Attacker gets 2 points, restart standing in the centre'],
+          ['New Master 8 division', 'Ages 66+, 4-minute matches. Master 7 is now 61–65'],
+          ['No-gi white belts', 'Rash guard mostly white; black is the only other colour allowed'],
+          ['No-gi black belts', 'Rash guard mostly black; white is the only other colour allowed'],
+          ['No-gi shorts (adults)', 'No longer than the knee and no more than 15 cm above it'],
+          ['Referee "calm down" signal', 'New gesture: palms forward, then lowered palms down']
+        ]
+      }
+    }
+  ],
+
   scoreboard: [
     {
       id: 'sb-control',
@@ -56,7 +139,7 @@ const RULES_CARDS = {
       title: 'Takedown',
       points: 2,
       rule: 'A takedown scores when a standing athlete brings the opponent down and establishes top control for 3 seconds.',
-      explain: 'Common scores: double leg, single leg, foot sweep, hip throw.',
+      explain: 'Common scores: double leg, single leg, foot sweep, hip throw. If the opponent jumps closed guard and hangs on, you score by making them land on their back, side or seated — there is no time limit.',
       trap: 'Common non-score: you throw them, but they immediately scramble back up.',
       image: 'rules_takedown'
     },
@@ -126,7 +209,7 @@ const RULES_CARDS = {
       title: 'Stalling / Lack of Combativeness',
       badge: 'Penalty',
       rule: 'If an athlete avoids action, holds without progressing, backs away, or refuses to engage, the referee can give a penalty.',
-      explain: 'Referee command: "LUTE" for lack of combativeness.'
+      explain: 'Referee command: "LUTE" for lack of combativeness. Two 20-second clocks: in a double guard pull, if nobody comes on top or scores, both are penalised and restart standing; holding the lapel or belt with a leg wrapped means you must progress or be penalised.'
     },
     {
       id: 'pn-serious',
@@ -139,8 +222,7 @@ const RULES_CARDS = {
           ['Gripping inside the sleeve or pants', 'Serious foul'],
           ['Fleeing the mat to avoid a score or submission', 'Serious foul'],
           ['Illegal grip', 'Serious foul'],
-          ['Lower-belt knee reap', 'Serious or severe depending on position'],
-          ['White belt jumping closed guard', 'Serious foul / restart']
+          ['Lower-belt knee reap', 'Serious or severe depending on position']
         ]
       }
     },
@@ -149,10 +231,11 @@ const RULES_CARDS = {
       title: 'Severe Foul',
       badge: 'Disqualification',
       rule: 'Severe fouls are dangerous actions that can cause immediate disqualification.',
-      explain: 'The IBJJF illegal-moves chart lists these as prohibited across adult belt categories.',
+      explain: 'The IBJJF illegal-moves chart lists these as prohibited across adult belt categories. IBJJF can also give a disciplinary DQ for any action meant to injure the opponent.',
       table: {
         head: ['Severe foul', 'Result'],
         rows: [
+          ['White belt jumping closed guard (incl. flying triangle / armbar)', 'Disqualification'],
           ['Slam', 'Disqualification'],
           ['Scissor takedown', 'Disqualification'],
           ['Spinal lock without choke', 'Disqualification'],
@@ -409,8 +492,8 @@ const RULES_LESSONS = {
         id: 'pn-6',
         prompt: 'White belt Player A jumps closed guard while Player B is standing.',
         choices: ['Legal at every belt', 'Serious foul / restart', 'Disqualification', 'Player A gets an advantage'],
-        answer: 1,
-        feedback: 'Jumping closed guard is forbidden for white belts — serious foul and restart.'
+        answer: 2,
+        feedback: 'From 2027, jumping closed guard is a severe foul for white belts — disqualification.'
       },
       {
         id: 'pn-7',
@@ -451,8 +534,8 @@ const RULES_LESSONS = {
         id: 'lg-1',
         prompt: 'An adult white belt applies a straight ankle lock.',
         choices: ['Legal', 'Illegal — blue belt and up', 'Illegal — brown/black only', 'Legal only in no-gi'],
-        answer: 0,
-        feedback: 'The straight ankle lock is allowed at white belt if applied correctly.'
+        answer: 1,
+        feedback: 'From 2027, the straight ankle lock is illegal for white belts — it starts at blue belt.'
       },
       {
         id: 'lg-2',
@@ -492,9 +575,9 @@ const RULES_LESSONS = {
       {
         id: 'lg-7',
         prompt: 'A white belt jumps closed guard.',
-        choices: ['Legal', 'Illegal — serious foul', 'Legal in no-gi only', 'Legal if the opponent agrees'],
+        choices: ['Legal', 'Illegal — disqualification', 'Legal in no-gi only', 'Legal if the opponent agrees'],
         answer: 1,
-        feedback: 'White belts cannot jump closed guard.'
+        feedback: 'White belts cannot jump closed guard — from 2027 it is a disqualification.'
       },
       {
         id: 'lg-8',
@@ -609,8 +692,8 @@ const RULES_LEGALITY = {
     { id: 'omoplata', name: 'Omoplata',
       base: { gi: rulesLegalFrom('white'), nogi: rulesLegalFrom('white') } },
     { id: 'straight-ankle', name: 'Straight Ankle Lock',
-      base: { gi: rulesLegalFrom('white'), nogi: rulesLegalFrom('white') },
-      note: 'Allowed from white belt when applied correctly (no reaping the knee).' },
+      base: { gi: rulesLegalFrom('blue'), nogi: rulesLegalFrom('blue') },
+      note: 'Illegal for white belts from 2027 (DQ). Blue/purple may now turn toward the unattacked foot. No reaping the knee.' },
     { id: 'wrist-lock', name: 'Wrist Lock',
       base: { gi: rulesLegalFrom('blue'), nogi: rulesLegalFrom('blue') },
       note: 'Wrist locks start at blue belt.' },
@@ -642,6 +725,9 @@ const RULES_LEGALITY = {
       ],
       note: 'Legal only for Adult Brown & Black belts in No-Gi.',
       image: 'rules_illegal_knee_reap' },
+    { id: 'jump-guard', name: 'Jumping Closed Guard', dq: true,
+      base: { gi: rulesLegalFrom('blue'), nogi: rulesLegalFrom('blue') },
+      note: 'From 2027, a severe foul (DQ) for white belts and kids up to 15, including flying triangles and armbars.' },
     { id: 'slam', name: 'Slam', dq: true,
       base: { gi: rulesAllIllegal(), nogi: rulesAllIllegal() },
       note: 'Dangerous universal foul — disqualification at every belt.',

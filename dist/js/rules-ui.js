@@ -1,12 +1,7 @@
 // IBJJF Rules — screen rendering (home, cards, lessons, quiz, result, checker)
 
 const RulesUI = {
-  UNIT_ICONS: { scoreboard: 'chart', scenarios: 'target', penalties: 'alert', legal: 'belt' },
-
-  UNIT_ICONS: { scoreboard: 'chart', scenarios: 'target', penalties: 'alert', legal: 'belt' },
-
-  UNIT_ICONS: { scoreboard: 'chart', scenarios: 'target', penalties: 'alert', legal: 'belt' },
-
+  UNIT_ICONS: { changes2027: 'sparkle', scoreboard: 'chart', scenarios: 'target', penalties: 'alert', legal: 'belt' },
 
   // Image helper — renders only when the key exists in the IMAGES bundle
   _img(key, alt, cls) {
@@ -56,7 +51,7 @@ const RulesUI = {
       <div class="screen rules-home-screen" role="main" aria-label="IBJJF Rules">
         <header class="app-header">
           <h1>IBJJF Rules</h1>
-          <p class="rules-tagline">Know the rules, win the scrambles</p>
+          <p class="rules-tagline">Know the rules, win the scrambles · Updated for 2027</p>
         </header>
         <div class="rules-unit-list">${tilesHTML}</div>
       </div>`;
