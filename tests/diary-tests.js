@@ -323,9 +323,10 @@ const run = (ctx, code) => vm.runInContext(code, ctx);
     check('short ranges bucket by week', t.unit === 'week' && t.buckets.length === 4 &&
       t.buckets.map(b => b.sessions).join(',') === '3,1,0,1', JSON.stringify(t.buckets));
     check('weekday counts follow sessions (Mon 3, Thu 2)', t.weekdays.join(',') === '3,0,0,2,0,0,0', t.weekdays.join(','));
-    check('time of day buckets', JSON.stringify(t.times) === JSON.stringify({ early: 1, morning: 1, afternoon: 0, evening: 3 }), JSON.stringify(t.times));
     check('gi / no-gi split from class names', t.kit.gi === 3 && t.kit.nogi === 1 && t.kit.other === 1, JSON.stringify(t.kit));
-    check('class types ranked by count', t.classTypes[0].name === 'BJJ Beginners (Gi)' && t.classTypes[0].count === 3);
+    check('no time-of-day or class-name breakdown', t.times === undefined && t.classTypes === undefined);
+    check('imported day gets its class type when the names agree',
+      run(ctx, `DiaryStore.get('2025-11-03').kit`) === 'gi' && run(ctx, `DiaryStore.get('2025-11-06').kit`) === null);
     check('best streak counts consecutive weeks', t.streak.best === 2, JSON.stringify(t.streak));
     check('current streak runs back from today (this week)', t.streak.current === 1, JSON.stringify(t.streak));
     check('longest break between training days', t.longestBreak === 13, String(t.longestBreak));
@@ -340,6 +341,24 @@ const run = (ctx, code) => vm.runInContext(code, ctx);
     check('a range starting late in a week skips the stub first column',
       late.buckets[0].start === '2025-11-10' && late.sessions === 2, JSON.stringify([late.buckets[0], late.sessions]));
     check('empty range returns null', run(ctx, `DiaryStore.training('2024-01-01', '2024-01-31', '2025-12-31')`) === null);
+  }
+
+  // ══ Class type (Gi / No-Gi) ══════════════════════════════════
+  section('Class type');
+  {
+    const ctx = makeContext();
+    await run(ctx, `DiaryStore.init()`);
+    await run(ctx, `DiaryStore.save({ date: '2025-11-03', drills: [], rolls: [], kit: 'gi' })`);
+    await run(ctx, `DiaryStore.save({ date: '2025-11-04', drills: [], rolls: [], kit: 'nogi' })`);
+    await run(ctx, `DiaryStore.save({ date: '2025-11-05', drills: [], rolls: [] })`);
+    await run(ctx, `DiaryStore.save({ date: '2025-11-06', drills: [], rolls: [], kit: 'bogus' })`);
+    check('manual entries keep gi / no-gi', run(ctx, `DiaryStore.get('2025-11-03').kit`) === 'gi' &&
+      run(ctx, `DiaryStore.get('2025-11-04').kit`) === 'nogi');
+    check('unset or invalid class type becomes null', run(ctx, `DiaryStore.get('2025-11-05').kit`) === null &&
+      run(ctx, `DiaryStore.get('2025-11-06').kit`) === null);
+    const t = run(ctx, `DiaryStore.training('2025-11-03', '2025-11-09', '2025-11-30')`);
+    check('split counts entry class types, unset days as not specified',
+      t.kit.gi === 1 && t.kit.nogi === 1 && t.kit.other === 2, JSON.stringify(t.kit));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

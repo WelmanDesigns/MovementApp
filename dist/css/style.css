@@ -4316,6 +4316,21 @@ button.dy-cell:focus-visible { outline: 2px solid var(--text-primary); outline-o
 .dy-belt-black  { --belt-c: var(--belt-black); }
 .dy-belt-black.active { border-color: rgba(255, 255, 255, 0.55); background: rgba(255, 255, 255, 0.06); }
 
+/* Class type (Gi / No-Gi) picker */
+.dy-kits { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dy-kit-btn {
+  padding: 11px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+.dy-kit-btn:focus-visible { box-shadow: var(--focus-ring); }
+.dy-kit-btn.active { color: var(--text-primary); font-weight: 600; }
+.dy-kit-btn[data-kit="gi"].active { border-color: var(--accent-bjj); background: color-mix(in srgb, var(--accent-bjj) 18%, transparent); }
+.dy-kit-btn[data-kit="nogi"].active { border-color: var(--accent-belt-dark); background: color-mix(in srgb, var(--accent-belt-dark) 18%, transparent); }
+
 /* Typed lines: drill techniques and roll submissions */
 .dy-lines { display: flex; flex-direction: column; gap: 6px; }
 .dy-lines:empty { display: none; }

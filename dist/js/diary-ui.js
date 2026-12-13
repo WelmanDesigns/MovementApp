@@ -248,8 +248,7 @@ const DiaryUI = {
         ${this._reviewSection('Favourite training days', 'Classes by weekday',
           this._weekdayChart(t), '')}
 
-        ${this._timesSection(t)}
-        ${this._classTypesSection(t)}
+        ${this._kitSection(t)}
 
         ${this._reviewSection('Top positions practiced', 'Times drilled',
           this._countBars(s.positions, 'pos', 'drill'),
@@ -564,38 +563,19 @@ const DiaryUI = {
     return this._columns(cols, { hint: `Your go-to day: ${names[top]}` });
   },
 
-  _timesSection(t) {
+  _kitSection(t) {
     if (!t) return '';
-    const rows = [['early', 'Early bird', 'before 7am'], ['morning', 'Morning', '7am–noon'],
-      ['afternoon', 'Afternoon', 'noon–5pm'], ['evening', 'Evening', 'after 5pm']];
-    const total = rows.reduce((a, [k]) => a + t.times[k], 0);
-    if (!total) return '';
-    const max = Math.max(...rows.map(([k]) => t.times[k]));
-    const persona = {
-      early: 'You’re an early bird.', morning: 'You’re a morning roller.',
-      afternoon: 'You’re an afternoon grappler.', evening: 'You’re an after-work grappler.'
-    }[rows.find(([k]) => t.times[k] === max)[0]];
-    const bars = `<ol class="dy-bars">${rows.filter(([k]) => t.times[k]).map(([k, label, range]) => {
-      const n = t.times[k];
-      return this._barRow(`${label} · ${range}`, `${n} <span class="dy-bar-detail">· ${this._pct(n, total)}</span>`,
-        (n / max) * 100, 'pos', `${label} (${range}): ${n} class${n !== 1 ? 'es' : ''}`);
-    }).join('')}</ol>`;
-    return this._reviewSection('Time of day', 'Gym check-ins', bars, '', persona);
-  },
-
-  _classTypesSection(t) {
-    if (!t || !t.classTypes.length) return '';
     const k = t.kit, total = k.gi + k.nogi + k.other;
+    if (!k.gi && !k.nogi) return '';
     const pct = n => this._pct(n, total).replace("%", "");
     const segs = [['gi', 'Gi', k.gi], ['nogi', 'No-Gi', k.nogi], ['other', 'Not specified', k.other]].filter(x => x[2]);
-    const split = (k.gi || k.nogi) ? `
+    const split = `
       <div class="dy-split" role="img" aria-label="${segs.map(([, l, n]) => `${l} ${pct(n)}%`).join(', ')}">
         ${segs.map(([id, l, n]) => `<span class="dy-split-seg dy-kit-${id}" style="flex:${n}" title="${l}: ${n} (${pct(n)}%)"></span>`).join('')}
       </div>
       <div class="dy-legend dy-legend-split">${segs.map(([id, l, n]) =>
-        `<span class="dy-legend-item"><span class="dy-legend-dot dy-kit-${id}"></span>${l} <strong>${pct(n)}%</strong></span>`).join('')}</div>` : '';
-    return this._reviewSection('Class types', 'From gym attendance',
-      split + this._countBars(t.classTypes, 'pos', 'class'), '');
+        `<span class="dy-legend-item"><span class="dy-legend-dot dy-kit-${id}"></span>${l} <strong>${pct(n)}%</strong></span>`).join('')}</div>`;
+    return this._reviewSection('Gi vs No-Gi', 'Classes by type', split, '');
   },
 
   _reviewSection(title, sub, bars, emptyText, note) {
@@ -718,6 +698,14 @@ const DiaryUI = {
           <p>Not logged. Add drills or rolls below, or just mark the day.</p>
           <button class="dy-draft-btn" data-action="dy-mark-attended">${Icon.svg('check', 16)} Mark as attended</button>
         </div>` : ''}
+
+        <section class="dy-section">
+          <h2 class="home-section-title">Class type</h2>
+          <div class="dy-kits" role="group" aria-label="Class type">${DiaryStore.KITS.map(([k, label]) => {
+            const on = entry.kit === k;
+            return `<button class="dy-kit-btn${on ? ' active' : ''}" data-action="dy-kit" data-kit="${k}" aria-pressed="${on}">${label}</button>`;
+          }).join('')}</div>
+        </section>
 
         <datalist id="dy-positions">${opts(names.positions)}</datalist>
         <datalist id="dy-subs">${opts(names.subs)}</datalist>
@@ -883,7 +871,7 @@ const DiaryUI = {
     return r.belt || (r.partner || '').trim() || (r.subs && r.subs.length) || r.noSub || (r.notes || '').trim();
   },
   _hasContent(e) {
-    return e.drills.some(d => this._keepDrill(d)) || e.rolls.some(r => this._keepRoll(r));
+    return !!e.kit || e.drills.some(d => this._keepDrill(d)) || e.rolls.some(r => this._keepRoll(r));
   },
 
   flush(showHint) {
@@ -917,7 +905,7 @@ const DiaryUI = {
       e.drills.forEach(d => { d.techniques = (d.techniques || []).filter(t => (t.name || '').trim()); });
       e.drills = e.drills.filter(d => this._keepDrill(d));
       e.rolls = e.rolls.filter(r => this._keepRoll(r));
-      if (this._wasDraft && !e.drills.length && !e.rolls.length) {
+      if (this._wasDraft && !e.kit && !e.drills.length && !e.rolls.length) {
         clearTimeout(this._saveTimer);
         DiaryStore.delete(e.date);
       } else {
@@ -1032,6 +1020,19 @@ const DiaryUI = {
       r.item.belt = r.item.belt === val ? null : val; // tap again to clear
       r.row.querySelectorAll('.dy-belt').forEach(b => {
         const on = b.dataset.belt === r.item.belt;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on);
+      });
+      this._scheduleSave();
+      return;
+    }
+
+    if (action === 'dy-kit') {
+      if (!entry) return;
+      const val = el.dataset.kit;
+      entry.kit = entry.kit === val ? null : val; // tap again to clear
+      document.querySelectorAll('.dy-kit-btn').forEach(b => {
+        const on = b.dataset.kit === entry.kit;
         b.classList.toggle('active', on);
         b.setAttribute('aria-pressed', on);
       });

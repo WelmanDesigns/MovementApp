@@ -12,6 +12,7 @@
 //     rolls: [{ id, belt: 'white'|…|'black'|null, partner /* optional name */,
 //               subs: [{ id, type: 'sub'|'subbed', technique, from /* position */ }],
 //               noSub /* marked "No sub"; exclusive with subs */, notes }],
+//     kit: 'gi'|'nogi'|null /* class type */,
 //     createdAt, updatedAt }
 // Older rolls stored a single { outcome, technique }; normalize() upgrades them.
 
@@ -100,7 +101,21 @@ const DiaryStore = {
       if (typeof r.noSub !== 'boolean') r.noSub = false;
       for (const s of r.subs) if (typeof s.from !== 'string') s.from = '';
     }
+    if (entry.kit !== 'gi' && entry.kit !== 'nogi') {
+      // Imported days take their class type from the gym's class names when
+      // every class that day agrees; a mixed day stays unset
+      const kits = new Set((entry.gymClasses || []).filter(Boolean).map(c => this.kitFromName(c.name)));
+      entry.kit = kits.size === 1 && !kits.has(null) ? [...kits][0] : null;
+    }
     return entry;
+  },
+
+  KITS: [['gi', 'Gi'], ['nogi', 'No-Gi']],
+
+  // 'gi' | 'nogi' | null from a gym class name such as "No-Gi Fundamentals"
+  kitFromName(name) {
+    name = String(name || '');
+    return /no[\s-]?gi/i.test(name) ? 'nogi' : /\bgi\b/i.test(name) ? 'gi' : null;
   },
 
   init() {
@@ -419,8 +434,9 @@ const DiaryStore = {
   //   buckets  — classes per week (spans up to ~4 months), per month (up to
   //              3 years) or per quarter: [{ start, end, sessions, partial }]
   //   unit     — 'week' | 'month' | 'quarter'; perUnit = average per unit
-  //   weekdays — sessions Mon…Sun; times — gym check-ins by time of day
-  //   kit      — gym classes split gi / nogi / other; classTypes — by name
+  //   weekdays — sessions Mon…Sun
+  //   kit      — sessions split gi / nogi / other (not specified), from the
+  //              entry's class type, else each imported class's name
   //   streak   — weeks in a row with a class: best (in range) and current
   //              (only when endKey is today; this week may still be empty)
   //   longestBreak — most days between two training days in range
@@ -462,9 +478,7 @@ const DiaryStore = {
       buckets.push({ start: b, end, sessions: 0, partial: b < first || end > last });
     }
     const weekdays = [0, 0, 0, 0, 0, 0, 0];
-    const times = { early: 0, morning: 0, afternoon: 0, evening: 0 };
     const kit = { gi: 0, nogi: 0, other: 0 };
-    const types = new Map();
     let sessions = 0, minutes = 0, bi = 0;
     for (const e of entries) {
       const n = daySessions(e);
@@ -474,16 +488,9 @@ const DiaryStore = {
       weekdays[(this.parseKey(e.date).getDay() + 6) % 7] += n;
       const gym = (e.gymClasses || []).filter(Boolean);
       minutes += gym.length ? gym.reduce((a, c) => a + (Number(c.minutes) || 60), 0) : 60;
-      for (const c of gym) {
-        const h = parseInt(String(c.time || '').split(':')[0], 10);
-        if (h >= 0 && h < 24) times[h < 7 ? 'early' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening']++;
-        const name = String(c.name || '').trim().replace(/\s+/g, ' ');
-        if (!name) continue;
-        kit[/no[\s-]?gi/i.test(name) ? 'nogi' : /\bgi\b/i.test(name) ? 'gi' : 'other']++;
-        const key = name.toLowerCase();
-        if (!types.has(key)) types.set(key, { name, count: 0 });
-        types.get(key).count++;
-      }
+      if (e.kit) kit[e.kit] += n;
+      else if (gym.length) for (const c of gym) kit[this.kitFromName(c.name) || 'other']++;
+      else kit.other += n;
     }
     const unitDays = { week: 7, month: 30.44, quarter: 91.31 }[unit];
 
@@ -521,8 +528,7 @@ const DiaryStore = {
       unit, buckets, sessions, minutes, spanDays,
       perUnit: sessions / Math.max(1, spanDays / unitDays),
       perWeek: sessions / Math.max(1, spanDays / 7),
-      weekdays, times, kit,
-      classTypes: [...types.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      weekdays, kit,
       streak: { best, current },
       longestBreak,
       milestone: { total, reached, next: target(ti) }
